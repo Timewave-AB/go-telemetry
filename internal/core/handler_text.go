@@ -26,8 +26,8 @@ type textHandler struct {
 	groups []string
 }
 
-// newTextHandler is the only way to build a textHandler: it creates the mutex
-// that every handler derived from this one shares.
+// newTextHandler builds a root textHandler. A struct literal would leave mu nil,
+// and Handle would panic on it.
 func newTextHandler(level slog.Level, writer io.Writer) *textHandler {
 	return &textHandler{level: level, writer: writer, mu: &sync.Mutex{}}
 }

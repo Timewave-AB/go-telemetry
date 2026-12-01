@@ -88,7 +88,7 @@ func TestLoggerAllLevels(t *testing.T) {
 }
 
 func TestLoggerEmitsWithBackgroundContext(t *testing.T) {
-	// Logger is ctx-free: it always emits with context.Background().
+	// The plain methods emit with context.Background().
 	log, h := newTestLogger()
 	log.Info("x")
 	if got := h.records()[0].ctx; got != context.Background() {
@@ -123,5 +123,33 @@ func TestLoggerSlogReturnsUnderlying(t *testing.T) {
 	}
 	if log.Slog() != log.log {
 		t.Error("Slog() did not return the underlying logger")
+	}
+}
+
+func TestLoggerContextMethodsEmitWithGivenContext(t *testing.T) {
+	ctx := context.WithValue(context.Background(), ctxKey{}, "request")
+	log, h := newTestLogger()
+	log.DebugContext(ctx, "d", "k", "v")
+	log.VerboseContext(ctx, "v")
+	log.InfoContext(ctx, "i")
+	log.WarnContext(ctx, "w")
+	log.ErrorContext(ctx, "e")
+	wants := []slog.Level{LevelDebug, LevelVerbose, LevelInfo, LevelWarning, LevelError}
+	recs := h.records()
+	if len(recs) != len(wants) {
+		t.Fatalf("expected %d records, got %d", len(wants), len(recs))
+	}
+	for i, w := range wants {
+		if recs[i].rec.Level != w {
+			t.Errorf("record %d level = %v, want %v", i, recs[i].rec.Level, w)
+		}
+		if recs[i].ctx != ctx {
+			t.Errorf("record %d ctx = %v, want the given ctx", i, recs[i].ctx)
+		}
+	}
+	var got string
+	recs[0].rec.Attrs(func(a slog.Attr) bool { got = a.Key + "=" + a.Value.String(); return true })
+	if got != "k=v" {
+		t.Errorf("attrs = %q, want k=v", got)
 	}
 }

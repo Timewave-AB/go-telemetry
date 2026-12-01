@@ -23,9 +23,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// An in-process OTLP collector. OTLP is a third party's protocol, so
-// faking the receiving end is allowed. It records what arrives, over
-// gRPC or HTTP/protobuf.
+// otlpReceiver is an in-process OTLP collector that records what arrives,
+// over gRPC or HTTP/protobuf.
 type otlpReceiver struct {
 	mu      sync.Mutex
 	logs    []*logspb.ResourceLogs
@@ -133,7 +132,7 @@ func startHTTPReceiver(t *testing.T) (*otlpReceiver, string) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		store() // before the reply, so a returned export is already recorded
+		store() // record before replying, so an export that has returned is recorded
 		resp, _ := proto.Marshal(out)
 		w.Header().Set("Content-Type", "application/x-protobuf")
 		_, _ = w.Write(resp)
@@ -151,9 +150,10 @@ func resourceServiceName(res *resourcepb.Resource) string {
 	return ""
 }
 
-// One Init with only ServiceName and OTLPEndpoint set must deliver one
-// log record, one span and one metric, each carrying service.name, and
-// the log record must carry the span's trace and span IDs.
+// One Init with ServiceName, OTLPEndpoint and the transport under test
+// must deliver one log record, one span and one metric, each carrying
+// service.name, and the log record must carry the span's trace and span
+// IDs.
 func TestInitDeliversAllSignalsToACollector(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -188,7 +188,6 @@ func TestInitDeliversAllSignalsToACollector(t *testing.T) {
 			sc := spanLog.Span().SpanContext()
 			spanLog.Span().End()
 
-			// Shutdown flushes every signal before it returns.
 			if err := tel.Shutdown(ctx); err != nil {
 				t.Fatalf("Shutdown: %v", err)
 			}

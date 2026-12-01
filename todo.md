@@ -12,18 +12,18 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 0.0.4 |  | defect | **Make concurrent logging race-free, so stdout lines never interleave or take another goroutine's group prefix.** | 1 | 1 | 2 | 2 | 2 | 6 by 4 | 34.9 |
-| 3 | 0.0.4 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 20.9 |
-| 4 | 0.0.4 | 1 | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
-| 2 | 0.0.4 |  |  | **Make the README say trace_id and span_id reach only the OTLP leg, and name one spelling of the warning level.** | 1 | 2 | 1 | 2 | 1 | 3 by 3 | 7.2 |
-| 5 | 0.0.5 |  |  | **Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.** | 2 | 2 | 1 | 3 | 3 | 5 by 9 | 28.1 |
-| 7 | 0.0.5 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
-| 6 | 0.0.5 |  |  | **Prove that one Init call delivers logs, traces and metrics to an OTLP collector, over gRPC and over HTTP.** | 2 | 2 | 1 | 3 | 4 | 4 by 6 | 12.5 |
-| 8 | 0.0.5 |  |  | **Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.** | 2 | 1 | 1 | 2 | 3 | 3 by 5 | 7.5 |
-| 9 | 0.0.5 |  |  | **Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.** | 1 | 2 | 1 | 2 | 2 | 1 by 3 | 6.3 |
+| 1 | 0.1.0 |  | defect | **Make concurrent logging race-free, so stdout lines never interleave or take another goroutine's group prefix.** | 1 | 1 | 2 | 2 | 2 | 6 by 4 | 34.9 |
+| 5 | 0.1.0 |  |  | **Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.** | 2 | 2 | 1 | 3 | 3 | 5 by 9 | 28.1 |
+| 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 20.9 |
+| 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
+| 6 | 0.1.0 |  |  | **Prove that one Init call delivers logs, traces and metrics to an OTLP collector, over gRPC and over HTTP.** | 2 | 2 | 1 | 3 | 4 | 4 by 6 | 12.5 |
+| 4 | 0.1.0 | 1 | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
 | 12 | 0.1.0 | 4 |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 11 | 0.1.0 |  |  | **Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.** | 1 | 1 | 1 | 1 | 2 | 1 by 5 | 10.6 |
+| 8 | 0.1.0 |  |  | **Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.** | 2 | 1 | 1 | 2 | 3 | 3 by 5 | 7.5 |
+| 2 | 0.1.0 |  |  | **Make the README say trace_id and span_id reach only the OTLP leg, and name one spelling of the warning level.** | 1 | 2 | 1 | 2 | 1 | 3 by 3 | 7.2 |
+| 9 | 0.1.0 |  |  | **Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.** | 1 | 2 | 1 | 2 | 2 | 1 by 3 | 6.3 |
 
 ## Details
 
@@ -39,6 +39,12 @@ Touches:
 - `internal/core/init.go`: lines 203-205 (small)
 - `internal/core/handler_text_test.go`
 
+### 5. Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.
+
+Goal 5 says telemetry never takes a program down, but nothing tests it: it rests on SDK defaults (`sdklog.NewBatchProcessor`, `sdktrace.WithBatcher`, the periodic metric reader) and on the exporter constructors not dialling during Init. `multiHandler.Handle` calls the bridge on the caller's goroutine. The inherited architect needed 30-60 minutes and SDK source to answer "can this block?".
+
+Start a TCP listener in the test that accepts and never replies, on gRPC and on HTTP. Then check that Init returns at once, that 10,000 log calls and spans finish in well under a second, that stdout still gets every line, and that Shutdown returns by its context's deadline. Where a check fails, file the fix as a defect.
+
 ### 3. Drop the Jira ticket ID from the pull request template, as AGENTS.md says.
 
 `.github/pull_request_template.md` asks for a `TW-XXXX` title in Swedish; AGENTS.md says this repo doesn't use Jira and titles carry no ticket ID. Three seats flagged the contradiction.
@@ -46,6 +52,14 @@ Touches:
 Touches:
 
 - `.github/pull_request_template.md`
+
+### 7. Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.
+
+`renovate.json` automerges only modules at 1.0 or above. Most of the logs stack is still 0.x (`otel/log`, `otelslog`, the `otlplog` exporters), so each OpenTelemetry Go release waits for a person. Partial updates also broke the build once ("Bump otelslog and otlpmetricgrpc so the stack compiles against otel/log v0.22.0"). Put all of `go.opentelemetry.io/**` in one group so they move together, and automerge the group on a green `vet + race` check. Leave cutting the release to a person.
+
+### 6. Prove that one Init call delivers logs, traces and metrics to an OTLP collector, over gRPC and over HTTP.
+
+`TestInitGRPCTransportBuildsRealProviders` and `TestInitHTTPTransportBuildsRealProviders` show that the providers are built, not that anything arrives. Run an in-process OTLP receiver in the test, a third party's protocol, so a fake is allowed. After a single Init with only `ServiceName` and `OTLPEndpoint` set, check that one log record, one span and one metric arrive, each carrying `service.name`, and that the log record carries the span's trace and span IDs.
 
 ### 4. Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.
 
@@ -75,36 +89,6 @@ Touches:
 - `internal/core/otlp_exporter_config.go`
 - `internal/core/init_test.go`
 
-### 2. Make the README say trace_id and span_id reach only the OTLP leg, and name one spelling of the warning level.
-
-README "Spans, with a logger that auto-correlates" says SpanLogger lines are tagged with `trace_id` and `span_id`, but `textHandler.Handle` ignores the context, so stdout lines never carry them; three seats were misled. The Configuration table lists `warn` and the "Log levels" table `warning`; both parse (`level.go`), and output prints `WARN`.
-
-Touches:
-
-- `README.md`: `### Spans, with a logger that auto-correlates` (small), `### Configuration` (small), `## Log levels` (small)
-
-### 5. Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.
-
-Goal 5 says telemetry never takes a program down, but nothing tests it: it rests on SDK defaults (`sdklog.NewBatchProcessor`, `sdktrace.WithBatcher`, the periodic metric reader) and on the exporter constructors not dialling during Init. `multiHandler.Handle` calls the bridge on the caller's goroutine. The inherited architect needed 30-60 minutes and SDK source to answer "can this block?".
-
-Start a TCP listener in the test that accepts and never replies, on gRPC and on HTTP. Then check that Init returns at once, that 10,000 log calls and spans finish in well under a second, that stdout still gets every line, and that Shutdown returns by its context's deadline. Where a check fails, file the fix as a defect.
-
-### 7. Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.
-
-`renovate.json` automerges only modules at 1.0 or above. Most of the logs stack is still 0.x (`otel/log`, `otelslog`, the `otlplog` exporters), so each OpenTelemetry Go release waits for a person. Partial updates also broke the build once ("Bump otelslog and otlpmetricgrpc so the stack compiles against otel/log v0.22.0"). Put all of `go.opentelemetry.io/**` in one group so they move together, and automerge the group on a green `vet + race` check. Leave cutting the release to a person.
-
-### 6. Prove that one Init call delivers logs, traces and metrics to an OTLP collector, over gRPC and over HTTP.
-
-`TestInitGRPCTransportBuildsRealProviders` and `TestInitHTTPTransportBuildsRealProviders` show that the providers are built, not that anything arrives. Run an in-process OTLP receiver in the test, a third party's protocol, so a fake is allowed. After a single Init with only `ServiceName` and `OTLPEndpoint` set, check that one log record, one span and one metric arrive, each carrying `service.name`, and that the log record carries the span's trace and span IDs.
-
-### 8. Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.
-
-The README is the only usage guide, and its code blocks are never compiled. Add `Example` functions in the root package for bootstrap, spans with a SpanLogger, joining an incoming trace, metrics and `OTel()` wiring, with `// Output:` where the output is fixed. Keep the README's blocks the same as the examples. A test that compares them is welcome, if it stays small.
-
-### 9. Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.
-
-Someone choosing a logger asks what it costs per call. Add `Benchmark` functions for a log call with attrs through `tel.Logger` and through a SpanLogger, with stdout only and with an OTLP exporter override that discards. Report allocations. Put one short table in the README beside plain `slog.TextHandler`, and give the Go version and machine.
-
 ### 12. Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.
 
 Today `buildSlog` always writes plain text to `os.Stdout`, beside the OTLP leg. Instead, `Options` takes a list of writers. Each writer pairs a destination with a format: the built-in plain-text writer, a new built-in JSON writer, or a writer the caller implements, for example a `slog.Handler` or a small interface the package defines. With no writers set, the package writes plain text to stdout as today (goal 6). Every writer sits behind the same `Level` gate and the fan-out rules of `multiHandler`: one writer failing doesn't stop the others, and its error reaches `OnError`.
@@ -118,3 +102,19 @@ Today stdout lines carry no trace IDs, because `textHandler.Handle` ignores its 
 ### 11. Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.
 
 `Logger` always logs with `context.Background()`. In an HTTP handler whose context already holds a span, for example from `otelhttp` or a Tracer.Start further up, the only way to correlate is to start a new span. Add `DebugContext`, `VerboseContext`, `InfoContext`, `WarnContext` and `ErrorContext`, mirroring slog's names, and document when to use them instead of a SpanLogger.
+
+### 8. Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.
+
+The README is the only usage guide, and its code blocks are never compiled. Add `Example` functions in the root package for bootstrap, spans with a SpanLogger, joining an incoming trace, metrics and `OTel()` wiring, with `// Output:` where the output is fixed. Keep the README's blocks the same as the examples. A test that compares them is welcome, if it stays small.
+
+### 2. Make the README say trace_id and span_id reach only the OTLP leg, and name one spelling of the warning level.
+
+README "Spans, with a logger that auto-correlates" says SpanLogger lines are tagged with `trace_id` and `span_id`, but `textHandler.Handle` ignores the context, so stdout lines never carry them; three seats were misled. The Configuration table lists `warn` and the "Log levels" table `warning`; both parse (`level.go`), and output prints `WARN`.
+
+Touches:
+
+- `README.md`: `### Spans, with a logger that auto-correlates` (small), `### Configuration` (small), `## Log levels` (small)
+
+### 9. Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.
+
+Someone choosing a logger asks what it costs per call. Add `Benchmark` functions for a log call with attrs through `tel.Logger` and through a SpanLogger, with stdout only and with an OTLP exporter override that discards. Report allocations. Put one short table in the README beside plain `slog.TextHandler`, and give the Go version and machine.

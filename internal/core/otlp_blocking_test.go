@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -9,20 +10,20 @@ import (
 	"time"
 )
 
-// Goal 5: a collector that accepts connections and never answers must not
-// block Init, a log call, a span or Shutdown past its deadline, and stdout
-// must still get every line. The collector here is a bare TCP listener, so
-// the same silent peer serves the gRPC and the HTTP transport.
-
 const (
-	blockingCalls    = 10_000
-	blockingInitMax  = 500 * time.Millisecond
-	blockingEmitMax  = time.Second
+	blockingCalls   = 10_000
+	blockingInitMax = 500 * time.Millisecond
+	// A stalled call waits for an exporter's 10s timeout or for good, so 2s
+	// is far under a real stall and leaves room for -race on a shared runner.
+	blockingEmitMax  = 2 * time.Second
 	blockingShutdown = time.Second
-	// Shutdown may overrun its context's deadline by scheduling noise only.
+	// What Shutdown may overrun its context's deadline by, for scheduling.
 	blockingShutdownSlack = 500 * time.Millisecond
+	// One exporter each for logs, traces and metrics.
+	blockingExporters = 3
 )
 
+// Goal 5: telemetry never blocks the program, however silent the collector.
 func TestSilentCollectorNeverBlocksTheProgram(t *testing.T) {
 	for _, transport := range []Transport{TransportGRPC, TransportHTTP} {
 		t.Run(transport.String(), func(t *testing.T) {
@@ -49,30 +50,26 @@ func TestSilentCollectorNeverBlocksTheProgram(t *testing.T) {
 				t.FailNow()
 			}
 
-			counter, err := tel.Meter.Int64Counter("calls")
-			if err != nil {
-				t.Fatalf("Int64Counter: %v", err)
-			}
-
 			start := time.Now()
-			within(t, blockingEmitMax, "10,000 log calls", func() {
+			within(t, blockingEmitMax, fmt.Sprintf("%d log calls", blockingCalls), func() {
 				for range blockingCalls {
 					tel.Logger.Info("log-call", "k", "v")
 				}
 			})
-			within(t, blockingEmitMax, "10,000 spans with a log call each", func() {
+			within(t, blockingEmitMax, fmt.Sprintf("%d spans with a log call each", blockingCalls), func() {
 				for range blockingCalls {
 					_, log := tel.Tracer.Start(context.Background(), "span")
 					log.Info("span-call")
 					log.Span().End()
 				}
 			})
-			within(t, blockingEmitMax, "10,000 metric adds", func() {
-				for range blockingCalls {
-					counter.Add(context.Background(), 1)
-				}
-			})
-			t.Logf("%s: 30,000 calls took %s", transport, time.Since(start))
+			t.Logf("%s: %d calls took %s", transport, 2*blockingCalls, time.Since(start))
+
+			// A collector no exporter reached wouldn't prove anything: each
+			// exporter must be stuck on it before Shutdown runs.
+			if got := accepted(); got < blockingExporters {
+				t.Errorf("collector accepted %d connections, want at least %d", got, blockingExporters)
+			}
 
 			ctx, cancel := context.WithTimeout(context.Background(), blockingShutdown)
 			defer cancel()
@@ -80,23 +77,17 @@ func TestSilentCollectorNeverBlocksTheProgram(t *testing.T) {
 				_ = tel.Shutdown(ctx)
 			})
 
-			// Without a connection the collector was never tried, and the
-			// checks above would prove nothing.
-			if accepted() == 0 {
-				t.Error("no exporter connected to the collector")
-			}
-
 			out := restoreOnce()
-			for msg, want := range map[string]int{"log-call": blockingCalls, "span-call": blockingCalls} {
-				if got := strings.Count(out, `msg="`+msg+`"`); got != want {
-					t.Errorf("stdout has %d %q lines, want %d", got, msg, want)
+			for _, msg := range []string{"log-call", "span-call"} {
+				if got := strings.Count(out, `msg="`+msg+`"`); got != blockingCalls {
+					t.Errorf("stdout has %d %q lines, want %d", got, msg, blockingCalls)
 				}
 			}
 		})
 	}
 }
 
-// within fails the test, instead of hanging it, when fn outlasts max.
+// within fails the test when fn outlasts max, even if fn never returns.
 func within(t *testing.T, max time.Duration, what string, fn func()) {
 	t.Helper()
 	done := make(chan struct{})

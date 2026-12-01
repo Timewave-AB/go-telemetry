@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -16,7 +19,7 @@ var fixedTime = time.Date(2026, 5, 24, 14, 2, 11, 0, time.UTC)
 func newTextHandlerForTest(t *testing.T, level slog.Level) (*textHandler, *bytes.Buffer) {
 	t.Helper()
 	var buf bytes.Buffer
-	return &textHandler{level: level, writer: &buf}, &buf
+	return newTextHandler(level, &buf), &buf
 }
 
 func emit(t *testing.T, h slog.Handler, lvl slog.Level, msg string, attrs ...slog.Attr) {
@@ -241,3 +244,86 @@ func TestTextHandlerQuotesAnEmptyRendering(t *testing.T) {
 type emptyStringer struct{}
 
 func (emptyStringer) String() string { return "" }
+
+const concurrentWorkers = 32
+
+// runConcurrently runs fn in concurrentWorkers goroutines that all wait on one
+// channel before they start, so they overlap, and returns when all are done.
+func runConcurrently(fn func(worker int)) {
+	var ready, done sync.WaitGroup
+	start := make(chan struct{})
+	for w := 0; w < concurrentWorkers; w++ {
+		ready.Add(1)
+		done.Add(1)
+		go func() {
+			defer done.Done()
+			ready.Done()
+			<-start
+			fn(w)
+		}()
+	}
+	ready.Wait()
+	close(start)
+	done.Wait()
+}
+
+// emitFromWorker is emit for a goroutine other than the test's: t.Fatalf may
+// only run on the test's own goroutine, so it reports with t.Errorf.
+func emitFromWorker(t *testing.T, h slog.Handler, msg string, attrs ...slog.Attr) {
+	r := slog.NewRecord(fixedTime, LevelInfo, msg, 0)
+	r.AddAttrs(attrs...)
+	if err := h.Handle(context.Background(), r); err != nil {
+		t.Errorf("Handle: %v", err)
+	}
+}
+
+func TestTextHandlerConcurrentRootAndClonesKeepLinesWhole(t *testing.T) {
+	h, buf := newTextHandlerForTest(t, LevelInfo)
+	runConcurrently(func(w int) {
+		var handler slog.Handler = h
+		if w%2 == 0 {
+			handler = h.WithAttrs([]slog.Attr{slog.Int("clone", w)})
+		}
+		for i := 0; i < 50; i++ {
+			emitFromWorker(t, handler, "concurrent", slog.Int("worker", w))
+		}
+	})
+
+	lines := strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n")
+	if len(lines) != concurrentWorkers*50 {
+		t.Fatalf("got %d lines, want %d", len(lines), concurrentWorkers*50)
+	}
+	for _, line := range lines {
+		if !strings.HasPrefix(line, "2026-05-24 14:02:11 [INFO] msg=\"concurrent\" ") || !strings.Contains(line, " worker=") {
+			t.Fatalf("interleaved line: %q", line)
+		}
+	}
+}
+
+func TestTextHandlerConcurrentNestedGroupsKeepTheirOwnPrefix(t *testing.T) {
+	// Three WithGroup calls leave h.groups with spare capacity. Handling a group
+	// attribute must not write its key into that shared capacity.
+	root, buf := newTextHandlerForTest(t, LevelInfo)
+	h := root.WithGroup("a").WithGroup("b").WithGroup("c")
+	runConcurrently(func(w int) {
+		group := slog.Group("g"+strconv.Itoa(w), slog.Int("k", w))
+		for i := 0; i < 50; i++ {
+			emitFromWorker(t, h, "nested", group)
+		}
+	})
+
+	for _, line := range strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n") {
+		var worker int
+		i := strings.Index(line, " a.b.c.g")
+		if i < 0 {
+			t.Fatalf("line lacks its group prefix: %q", line)
+		}
+		if _, err := fmt.Sscanf(line[i:], " a.b.c.g%d.k=%d", &worker, new(int)); err != nil {
+			t.Fatalf("unparsable line %q: %v", line, err)
+		}
+		want := fmt.Sprintf(" a.b.c.g%d.k=%d", worker, worker)
+		if !strings.HasSuffix(line, want) {
+			t.Fatalf("line took another goroutine's group prefix: %q", line)
+		}
+	}
+}

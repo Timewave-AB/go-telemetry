@@ -23,26 +23,43 @@ func newLogger(log *slog.Logger) *Logger {
 	return &Logger{log: log}
 }
 
-func (l *Logger) Debug(msg string, args ...any) { l.DebugContext(context.Background(), msg, args...) }
-func (l *Logger) Verbose(msg string, args ...any) { l.VerboseContext(context.Background(), msg, args...) }
-func (l *Logger) Info(msg string, args ...any) { l.InfoContext(context.Background(), msg, args...) }
-func (l *Logger) Warn(msg string, args ...any) { l.WarnContext(context.Background(), msg, args...) }
-func (l *Logger) Error(msg string, args ...any) { l.ErrorContext(context.Background(), msg, args...) }
+func (l *Logger) Debug(msg string, args ...any) {
+	l.DebugContext(context.Background(), msg, args...)
+}
+func (l *Logger) Verbose(msg string, args ...any) {
+	l.VerboseContext(context.Background(), msg, args...)
+}
+func (l *Logger) Info(msg string, args ...any) {
+	l.InfoContext(context.Background(), msg, args...)
+}
+func (l *Logger) Warn(msg string, args ...any) {
+	l.WarnContext(context.Background(), msg, args...)
+}
+func (l *Logger) Error(msg string, args ...any) {
+	l.ErrorContext(context.Background(), msg, args...)
+}
 
-// The *Context methods emit with the given ctx, so a record correlates to
-// the span in it. Use them where a request's ctx already holds a span.
+// DebugContext logs at debug level with ctx, so the record correlates to the span in it.
 func (l *Logger) DebugContext(ctx context.Context, msg string, args ...any) {
 	l.log.DebugContext(ctx, msg, args...)
 }
+
+// VerboseContext logs at verbose level with ctx, so the record correlates to the span in it.
 func (l *Logger) VerboseContext(ctx context.Context, msg string, args ...any) {
 	l.log.Log(ctx, LevelVerbose, msg, args...)
 }
+
+// InfoContext logs at info level with ctx, so the record correlates to the span in it.
 func (l *Logger) InfoContext(ctx context.Context, msg string, args ...any) {
 	l.log.InfoContext(ctx, msg, args...)
 }
+
+// WarnContext logs at warning level with ctx, so the record correlates to the span in it.
 func (l *Logger) WarnContext(ctx context.Context, msg string, args ...any) {
 	l.log.WarnContext(ctx, msg, args...)
 }
+
+// ErrorContext logs at error level with ctx, so the record correlates to the span in it.
 func (l *Logger) ErrorContext(ctx context.Context, msg string, args ...any) {
 	l.log.ErrorContext(ctx, msg, args...)
 }

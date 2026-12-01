@@ -21,9 +21,15 @@ import (
 type textHandler struct {
 	level  slog.Level
 	writer io.Writer
-	mu     *sync.Mutex // shared across all derived handlers so writes don't interleave
+	mu     *sync.Mutex // never nil; shared across all derived handlers so writes don't interleave
 	attrs  []groupedAttr
 	groups []string
+}
+
+// newTextHandler is the only way to build a textHandler: it creates the mutex
+// that every handler derived from this one shares.
+func newTextHandler(level slog.Level, writer io.Writer) *textHandler {
+	return &textHandler{level: level, writer: writer, mu: &sync.Mutex{}}
 }
 
 type groupedAttr struct {
@@ -58,9 +64,8 @@ func (h *textHandler) Handle(_ context.Context, r slog.Record) error {
 	}
 	b.WriteByte('\n')
 
-	mu := h.lock()
-	mu.Lock()
-	defer mu.Unlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	_, err := io.WriteString(h.writer, b.String())
 	return err
 }
@@ -89,17 +94,10 @@ func (h *textHandler) clone() *textHandler {
 	return &textHandler{
 		level:  h.level,
 		writer: h.writer,
-		mu:     h.lock(),
+		mu:     h.mu,
 		attrs:  append([]groupedAttr{}, h.attrs...),
 		groups: append([]string{}, h.groups...),
 	}
-}
-
-func (h *textHandler) lock() *sync.Mutex {
-	if h.mu == nil {
-		h.mu = &sync.Mutex{}
-	}
-	return h.mu
 }
 
 // appendAttr flattens groups into dotted prefixes and skips empty/zero attrs.
@@ -108,7 +106,9 @@ func appendAttr(dst []groupedAttr, groups []string, a slog.Attr) []groupedAttr {
 		return dst
 	}
 	if a.Value.Kind() == slog.KindGroup {
-		nested := append(groups, a.Key)
+		// Copy: groups may be h.groups, which concurrent Handle calls share and
+		// which can have spare capacity that an append would write into.
+		nested := append(append([]string{}, groups...), a.Key)
 		for _, sub := range a.Value.Group() {
 			dst = appendAttr(dst, nested, sub)
 		}

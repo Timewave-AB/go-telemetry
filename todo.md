@@ -22,7 +22,6 @@
 | 4 | 0.1.0 |  | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
 | 12 | 0.1.0 | 4 |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
-| 11 | 0.1.0 |  |  | **Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.** | 1 | 1 | 1 | 1 | 2 | 1 by 5 | 10.6 |
 | 8 | 0.1.0 |  |  | **Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.** | 2 | 1 | 1 | 2 | 3 | 3 by 5 | 7.5 |
 | 9 | 0.1.0 |  |  | **Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.** | 1 | 2 | 1 | 2 | 2 | 1 by 3 | 6.3 |
 | 2 | 0.1.0 |  |  | **Name one spelling of the warning level in the README.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
@@ -99,16 +98,6 @@ Touches:
 - `internal/core/handler_json.go`
 - `internal/core/handler_text_test.go`
 - `README.md`: `### Spans, with a logger that auto-correlates` (small), `## Log format` (small)
-
-### 11. Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.
-
-`Logger` always logs with `context.Background()`. In an HTTP handler whose context already holds a span, for example from `otelhttp` or a Tracer.Start further up, the only way to correlate is to start a new span. Add `DebugContext`, `VerboseContext`, `InfoContext`, `WarnContext` and `ErrorContext`, mirroring slog's names, and document when to use them instead of a SpanLogger.
-
-Touches:
-
-- `internal/core/logger.go`: lines 8-38
-- `internal/core/logger_test.go`
-- `README.md`: `### Spans, with a logger that auto-correlates` (small)
 
 ### 8. Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.
 

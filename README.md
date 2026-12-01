@@ -185,9 +185,10 @@ jobs.Add(ctx, 1)
 | `LogExporter`          | no       | OTLP              | Override the log exporter (tests, non-OTLP backends). |
 | `TraceExporter`        | no       | OTLP              | Override the trace exporter.                          |
 | `MetricExporter`       | no       | OTLP              | Override the metric exporter.                         |
-| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and multi-handler write errors. |
+| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, stdout included. Don't log through the same bundle from it. |
 
-If `OTLPEndpoint` has no port, the default port for the chosen transport
+`OTLPEndpoint` is `host[:port]` without a scheme: `Init` returns an error
+for a URL such as `http://collector:4318`. If `OTLPEndpoint` has no port, the default port for the chosen transport
 is filled in automatically. Setting a per-signal exporter override
 enables that signal even when `OTLPEndpoint` is empty.
 
@@ -270,7 +271,9 @@ Most callers never need `tel.OTel()` — the day-to-day handles
 
 The one exception to "no globals": if `Options.OnError` is set, `Init`
 installs `otel.SetErrorHandler` so async SDK errors reach you. Opt-in
-only — leaving `OnError` nil keeps all globals untouched.
+only — leaving `OnError` nil keeps all globals untouched. OpenTelemetry
+has one error handler per process, so when several `Init` calls set
+`OnError`, the last one receives the SDK errors of them all.
 
 ### Last-resort global registration
 

@@ -11,19 +11,21 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 )
 
-func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource, level slog.Level) (logsapi.LoggerProvider, func(context.Context) error, func(context.Context) error, error) {
+func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource, level slog.Level) (*sdklog.LoggerProvider, error) {
 	exp, err := newLogExporter(ctx, opts)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	lp := sdklog.NewLoggerProvider(
+	return sdklog.NewLoggerProvider(
 		sdklog.WithProcessor(levelProcessor{
+			// A log call never waits for the collector: the batch processor
+			// queues the record and drops the oldest when the queue is full.
+			// otlp_blocking_test.go holds it to that.
 			Processor: sdklog.NewBatchProcessor(exp),
 			min:       severityFor(level),
 		}),
 		sdklog.WithResource(res),
-	)
-	return lp, lp.Shutdown, lp.ForceFlush, nil
+	), nil
 }
 
 // levelProcessor keeps records below min out of the OTLP leg. Enabled is what
@@ -56,6 +58,7 @@ func (p levelProcessor) OnEmit(ctx context.Context, record *sdklog.Record) error
 
 // severityFor mirrors the otelslog bridge's slog.Level-to-severity offset, so
 // the threshold lands on the same boundary the bridge stamps onto records.
+// TestOTLPLegExportsExactSeveritiesPerLevel fails if the bridge's offset moves.
 func severityFor(level slog.Level) logsapi.Severity {
 	const offset = slog.Level(logsapi.SeverityDebug) - slog.LevelDebug
 
@@ -66,19 +69,8 @@ func newLogExporter(ctx context.Context, opts Options) (sdklog.Exporter, error) 
 	if opts.LogExporter != nil {
 		return opts.LogExporter, nil
 	}
-	endpoint := resolveOTLPEndpoint(opts.OTLPEndpoint, opts.Transport)
-	switch opts.Transport {
-	case TransportHTTP:
-		o := []otlploghttp.Option{otlploghttp.WithEndpoint(endpoint)}
-		if !opts.OTLPSecure {
-			o = append(o, otlploghttp.WithInsecure())
-		}
-		return otlploghttp.New(ctx, o...)
-	default:
-		o := []otlploggrpc.Option{otlploggrpc.WithEndpoint(endpoint)}
-		if !opts.OTLPSecure {
-			o = append(o, otlploggrpc.WithInsecure())
-		}
-		return otlploggrpc.New(ctx, o...)
+	if opts.Transport == TransportHTTP {
+		return otlploghttp.New(ctx, exporterOptions(opts, otlploghttp.WithEndpoint, otlploghttp.WithInsecure)...)
 	}
+	return otlploggrpc.New(ctx, exporterOptions(opts, otlploggrpc.WithEndpoint, otlploggrpc.WithInsecure)...)
 }

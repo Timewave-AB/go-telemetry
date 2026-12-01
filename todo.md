@@ -24,7 +24,6 @@
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 8 | 0.1.0 |  |  | **Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.** | 2 | 1 | 1 | 2 | 3 | 3 by 5 | 7.5 |
 | 9 | 0.1.0 |  |  | **Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.** | 1 | 2 | 1 | 2 | 2 | 1 by 3 | 6.3 |
-| 2 | 0.1.0 |  |  | **Name one spelling of the warning level in the README.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
 
 ## Details
 
@@ -116,11 +115,3 @@ Touches:
 
 - `internal/core/bench_test.go`
 - `README.md`: `## Log format` (small)
-
-### 2. Name one spelling of the warning level in the README.
-
-The README's Configuration table lists `warn` and its "Log levels" table lists `warning`. Both parse (`level.go`), and the output prints `WARN`. Use `warn` in both tables, and say in one place that `warning` is accepted too.
-
-Touches:
-
-- `README.md`: `### Configuration` (small), `## Log levels` (small)

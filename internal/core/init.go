@@ -55,12 +55,14 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 	}
 
 	tel.Meter = tel.meterProvider.Meter(opts.ServiceName)
-	tel.Logger = newLogger(buildSlog(opts.ServiceName, level, tel.loggerProvider, logsOn, opts.OnError))
+	var reporter *errorReporter
+	if opts.OnError != nil {
+		reporter = &errorReporter{onError: opts.OnError}
+		otel.SetErrorHandler(otel.ErrorHandlerFunc(reporter.sdkError))
+	}
+	tel.Logger = newLogger(buildSlog(opts.ServiceName, level, tel.loggerProvider, logsOn, reporter))
 	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
 
-	if opts.OnError != nil {
-		otel.SetErrorHandler(otel.ErrorHandlerFunc(opts.OnError))
-	}
 	return tel, nil
 }
 
@@ -113,16 +115,12 @@ func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resou
 
 // buildSlog returns the logger behind every log call. Stdout is the first
 // output, so its line is written before the OTLP output sees the record.
-// The OTLP output is added only when logsOn. onError, if non-nil, receives
+// The OTLP output is added only when logsOn. reporter, if non-nil, receives
 // each output's write errors.
-func buildSlog(serviceName string, level slog.Level, lp logsapi.LoggerProvider, logsOn bool, onError func(error)) *slog.Logger {
+func buildSlog(serviceName string, level slog.Level, lp logsapi.LoggerProvider, logsOn bool, reporter *errorReporter) *slog.Logger {
 	outputs := []slog.Handler{newTextHandler(level, os.Stdout)}
 	if logsOn {
 		outputs = append(outputs, otelslog.NewHandler(serviceName, otelslog.WithLoggerProvider(lp)))
-	}
-	var reporter *errorReporter
-	if onError != nil {
-		reporter = &errorReporter{onError: onError}
 	}
 	return slog.New(&multiHandler{handlers: outputs, reporter: reporter})
 }

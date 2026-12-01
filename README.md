@@ -193,7 +193,7 @@ jobs.Add(ctx, 1)
   is filled in automatically.
 - Setting a per-signal exporter override enables that signal even when
   `OTLPEndpoint` is empty.
-- `OnError` may log through the same bundle: while one `OnError` call
+- `OnError` may log through the same bundle: while any `OnError` call
   runs, the write errors of other log calls are dropped.
 
 ## Log format

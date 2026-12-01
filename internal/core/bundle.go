@@ -89,7 +89,7 @@ type sdkProvider interface {
 }
 
 // providers holds the SDK providers Init started, in start order. Its zero
-// value, for a bundle with no OTLP signal, flushes and shuts down nothing.
+// value, for a bundle with no OTLP signal, doesn't flush or shut down anything.
 type providers struct {
 	list         []sdkProvider
 	shutdownOnce sync.Once
@@ -100,7 +100,6 @@ func (p *providers) add(provider sdkProvider) {
 	p.list = append(p.list, provider)
 }
 
-// flush runs every provider's ForceFlush and joins the errors.
 func (p *providers) flush(ctx context.Context) error {
 	var errs []error
 	for _, provider := range p.list {

@@ -20,7 +20,7 @@ func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource
 		sdklog.WithProcessor(levelProcessor{
 			// A log call never waits for the collector: the batch processor
 			// queues the record and drops the oldest when the queue is full.
-			// otlp_blocking_test.go holds it to that.
+			// TestSilentCollectorNeverBlocksTheProgram fails if a log call waits.
 			Processor: sdklog.NewBatchProcessor(exp),
 			min:       severityFor(level),
 		}),

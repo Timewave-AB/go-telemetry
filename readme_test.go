@@ -9,8 +9,9 @@ import (
 
 var goBlock = regexp.MustCompile("(?s)```go\n(.*?)```")
 
-// flatten drops indentation and blank lines, so that the README's blocks
-// compare equal to the same lines inside an example function.
+// flatten drops indentation and blank lines, so that a README block matches
+// the same lines inside an example function. Newlines at both ends make a
+// match cover whole lines.
 func flatten(s string) string {
 	var lines []string
 	for _, l := range strings.Split(s, "\n") {
@@ -18,12 +19,9 @@ func flatten(s string) string {
 			lines = append(lines, l)
 		}
 	}
-	return strings.Join(lines, "\n")
+	return "\n" + strings.Join(lines, "\n") + "\n"
 }
 
-// Every Go block in the README must appear in example_test.go, which the
-// gate compiles. A block that leads with an import list keeps it for the
-// reader; the examples' own imports are not compared.
 func TestReadmeBlocksMatchExamples(t *testing.T) {
 	readme, err := os.ReadFile("README.md")
 	if err != nil {
@@ -46,6 +44,7 @@ func TestReadmeBlocksMatchExamples(t *testing.T) {
 		if strings.Contains(block, "otelhttp") {
 			continue
 		}
+		// A README block may lead with an import list that the examples hold at file level.
 		if _, rest, found := strings.Cut(block, "\n)\n"); found && strings.HasPrefix(block, "import (") {
 			block = rest
 		}

@@ -22,7 +22,7 @@ Built and maintained by [Timewave](https://timewave.se).
    - Why: a README that answers everything by growing without limit stops being read.
 4. **Maintain:** One `Init` call sets up logs, traces and metrics, and a program needs no other OpenTelemetry wiring for normal use.
 5. **Maintain:** Telemetry never takes a program down: a collector that is slow, down or refusing data doesn't crash, block or slow the program, and stdout logs always print.
-6. **Maintain:** Every program that uses the package writes the same fixed stdout log format.
+6. **Maintain:** A program that configures no output writes the plain-text format to stdout, and each built-in format writes the same way in every program that uses it.
 7. **Maintain:** Never touch the process's OpenTelemetry globals unless the caller asks.
 
 ## Audience

@@ -17,41 +17,15 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 0.1.0 |  | defect | **Make concurrent logging race-free, so stdout lines never interleave or take another goroutine's group prefix.** | 1 | 1 | 2 | 2 | 2 | 6 by 4 | 34.9 |
-| 5 | 0.1.0 |  |  | **Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.** | 2 | 2 | 1 | 3 | 3 | 5 by 9 | 28.1 |
 | 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 20.9 |
 | 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
-| 4 | 0.1.0 | 1 | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
+| 4 | 0.1.0 |  | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
 | 12 | 0.1.0 | 4 |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
-| 11 | 0.1.0 |  |  | **Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.** | 1 | 1 | 1 | 1 | 2 | 1 by 5 | 10.6 |
 | 8 | 0.1.0 |  |  | **Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.** | 2 | 1 | 1 | 2 | 3 | 3 by 5 | 7.5 |
 | 9 | 0.1.0 |  |  | **Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.** | 1 | 2 | 1 | 2 | 2 | 1 by 3 | 6.3 |
-| 2 | 0.1.0 |  |  | **Name one spelling of the warning level in the README.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
 
 ## Details
-
-### 1. Make concurrent logging race-free, so stdout lines never interleave or take another goroutine's group prefix.
-
-`buildSlog` builds the root `textHandler` with a nil mutex, and `textHandler.lock` creates one lazily without synchronisation: two goroutines logging at once on the root logger, or cloning it, race on `h.mu` and can hold different mutexes, so their writes interleave. `appendAttr`'s `append(groups, a.Key)` can also write into spare capacity of `h.groups` that concurrent `Handle` calls share, once a handler has three or more groups, so one record can print another's group prefix. All four comprehension seats named the mutex as the hardest place (`internal/core/handler_text.go:98`, Locality).
-
-Create the mutex wherever a `textHandler` is built, so `lock` no longer mutates, and copy the group slice before appending in `appendAttr`. First write a test that logs from many goroutines, through the root logger and through a handler with three groups, and fails under `go test -race`.
-
-Touches:
-
-- `internal/core/handler_text.go`: lines 21-27, lines 61-63, lines 88-122
-- `internal/core/init.go`: lines 203-205 (small)
-- `internal/core/handler_text_test.go`
-
-### 5. Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.
-
-Goal 5 says telemetry never takes a program down, but nothing tests it: it rests on SDK defaults (`sdklog.NewBatchProcessor`, `sdktrace.WithBatcher`, the periodic metric reader) and on the exporter constructors not dialling during Init. `multiHandler.Handle` calls the bridge on the caller's goroutine. The inherited architect needed 30-60 minutes and SDK source to answer "can this block?".
-
-Start a TCP listener in the test that accepts and never replies, on gRPC and on HTTP. Then check that Init returns at once, that 10,000 log calls and spans finish in well under a second, that stdout still gets every line, and that Shutdown returns by its context's deadline. Where a check fails, file the fix as a defect.
-
-Touches:
-
-- `internal/core/otlp_blocking_test.go`
 
 ### 3. Drop the Jira ticket ID from the pull request template, as AGENTS.md says.
 
@@ -124,16 +98,6 @@ Touches:
 - `internal/core/handler_text_test.go`
 - `README.md`: `### Spans, with a logger that auto-correlates` (small), `## Log format` (small)
 
-### 11. Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.
-
-`Logger` always logs with `context.Background()`. In an HTTP handler whose context already holds a span, for example from `otelhttp` or a Tracer.Start further up, the only way to correlate is to start a new span. Add `DebugContext`, `VerboseContext`, `InfoContext`, `WarnContext` and `ErrorContext`, mirroring slog's names, and document when to use them instead of a SpanLogger.
-
-Touches:
-
-- `internal/core/logger.go`: lines 8-38
-- `internal/core/logger_test.go`
-- `README.md`: `### Spans, with a logger that auto-correlates` (small)
-
 ### 8. Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.
 
 The README is the only usage guide, and its code blocks are never compiled. Add `Example` functions in the root package for bootstrap, spans with a SpanLogger, joining an incoming trace, metrics and `OTel()` wiring, with `// Output:` where the output is fixed. Keep the README's blocks the same as the examples. A test that compares them is welcome, if it stays small.
@@ -151,11 +115,3 @@ Touches:
 
 - `internal/core/bench_test.go`
 - `README.md`: `## Log format` (small)
-
-### 2. Name one spelling of the warning level in the README.
-
-The README's Configuration table lists `warn` and its "Log levels" table lists `warning`. Both parse (`level.go`), and the output prints `WARN`. Use `warn` in both tables, and say in one place that `warning` is accepted too.
-
-Touches:
-
-- `README.md`: `### Configuration` (small), `## Log levels` (small)

@@ -71,9 +71,9 @@ tel.Logger.Info("started", "workers", 4)
 ### Spans, with a logger that auto-correlates
 
 `tel.Tracer.Start` returns the child context and a `*SpanLogger` bound
-to the new span. `log.Info(...)` calls through it are tagged with the
-span's `trace_id` and `span_id` — no need to thread the context through
-every log call. End the span via `log.Span().End()`.
+to the new span. The records that `log.Info(...)` calls through it send to
+the collector are tagged with the span's `trace_id` and `span_id` — no need
+to thread the context through every log call. Stdout lines carry no IDs. End the span via `log.Span().End()`.
 
 In a function that has `ctx` and `username` and returns nothing:
 
@@ -107,9 +107,29 @@ inner.Info("querying") // tagged with the inner span
 ```
 
 The top-level `tel.Logger` is a separate `*Logger` type with no span
-binding — it always emits with `context.Background()`. Use it for
-process-wide messages (startup, shutdown, periodic stats) where there is
-no active span.
+binding. `Debug`, `Verbose`, `Info`, `Warn` and `Error` emit with
+`context.Background()`: use them for process-wide messages (startup,
+shutdown, periodic stats) where there is no active span.
+
+Where the `ctx` you hold already carries a span, pass it to `DebugContext`,
+`VerboseContext`, `InfoContext`, `WarnContext` or `ErrorContext`. The record
+sent to the collector correlates to that span, and you don't start a new one.
+Stdout lines carry no `trace_id` or `span_id`. Use a `SpanLogger`
+instead when the code starts its own span.
+
+An `otelhttp` handler puts a span in the request's `ctx` only when it is
+given this package's tracer provider and propagator; `Init` doesn't set the
+OTel globals it would otherwise use (see "Reaching the underlying handles").
+
+```go
+h := tel.OTel()
+handler := otelhttp.NewHandler(mux, "server",
+    otelhttp.WithTracerProvider(h.TracerProvider),
+    otelhttp.WithPropagators(h.Propagator))
+
+// Inside a handler on mux:
+tel.Logger.InfoContext(r.Context(), "request received", "path", r.URL.Path)
+```
 
 ### Joining an incoming trace
 
@@ -159,7 +179,7 @@ jobs.Add(ctx, 1)
 | `OTLPEndpoint`         | no       | `""`          | `""` disables OTLP entirely (stdout-only logs, noop traces/metrics). |
 | `Transport`            | no       | `TransportGRPC` | `TransportGRPC` (port 4317) or `TransportHTTP` (port 4318). |
 | `OTLPSecure`           | no       | `false`       | Set `true` to use TLS to the collector.                |
-| `Level`                | no       | `info`        | `error`/`warn`/`info`/`verbose`/`debug` (case-insensitive). |
+| `Level`                | no       | `info`        | `error`/`warn`/`info`/`verbose`/`debug` (case-insensitive; `warning` also works). |
 | `TraceSampleRatio`     | no       | `0` (always)  | `0` → always sample; `(0,1]` → ratio-based sampling.   |
 | `MetricExportInterval` | no       | SDK default (60s) | How often metrics are pushed.                      |
 | `LogExporter`          | no       | OTLP              | Override the log exporter (tests, non-OTLP backends). |
@@ -196,7 +216,7 @@ Five levels in slog's "higher value = more important" ordering:
 | Name      | slog.Level |
 |-----------|-----------:|
 | `error`   | 8          |
-| `warning` | 4          |
+| `warn`    | 4          |
 | `info`    | 0          |
 | `verbose` | -2         |
 | `debug`   | -4         |

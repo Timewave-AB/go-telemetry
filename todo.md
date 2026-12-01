@@ -14,8 +14,8 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 0.0.4 |  | defect | **Make concurrent logging race-free, so stdout lines never interleave or take another goroutine's group prefix.** | 1 | 1 | 2 | 2 | 2 | 6 by 4 | 34.9 |
 | 3 | 0.0.4 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 20.9 |
+| 4 | 0.0.4 | 1 | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
 | 2 | 0.0.4 |  |  | **Make the README say trace_id and span_id reach only the OTLP leg, and name one spelling of the warning level.** | 1 | 2 | 1 | 2 | 1 | 3 by 3 | 7.2 |
-| 4 | 0.0.5 |  | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
 
 ## Details
 
@@ -39,14 +39,6 @@ Touches:
 
 - `.github/pull_request_template.md`
 
-### 2. Make the README say trace_id and span_id reach only the OTLP leg, and name one spelling of the warning level.
-
-README "Spans, with a logger that auto-correlates" says SpanLogger lines are tagged with `trace_id` and `span_id`, but `textHandler.Handle` ignores the context, so stdout lines never carry them; three seats were misled. The Configuration table lists `warn` and the "Log levels" table `warning`; both parse (`level.go`), and output prints `WARN`.
-
-Touches:
-
-- `README.md`: `### Spans, with a logger that auto-correlates` (small), `### Configuration` (small), `## Log levels` (small)
-
 ### 4. Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.
 
 The scoring run at PR #16 (1c598ed) scored Navigation 7.13, Locality 6.00, Shape 6.88, Self-sufficiency 6.63 and Overall 6.63, under the floor of 7.0. Aim at Locality first, then Shape and Self-sufficiency, until every mean reaches 7.0. The seats' places:
@@ -60,3 +52,25 @@ The scoring run at PR #16 (1c598ed) scored Navigation 7.13, Locality 6.00, Shape
 - Shape: `internal/core/options.go:97` `resolveOTLPEndpoint`: the IPv6 LastIndex trick is unexplained, and a scheme is silently read as a port.
 
 One refactor, not touch-ups: let `Init` pass `logsOn` to `buildSlog`, pull the shared exporter config into one helper, split the bundle's types and shutdown/flush out of init.go, fix the ServiceVersion story, and state the non-blocking and severity rules where they're enforced.
+
+Item 1 goes first: both change `buildSlog`, and the race fix is the smaller, urgent change.
+
+Touches:
+
+- `internal/core/init.go`: lines 35-260
+- `internal/core/options.go`: lines 34-40 (small), lines 97-110
+- `internal/core/otlp_logs.go`: lines 14-84
+- `internal/core/otlp_traces.go`: lines 13-45
+- `internal/core/otlp_metrics.go`: lines 13-48
+- `internal/core/handler_multi.go`: lines 9-42 (small)
+- `internal/core/bundle.go`
+- `internal/core/otlp_exporter_config.go`
+- `internal/core/init_test.go`
+
+### 2. Make the README say trace_id and span_id reach only the OTLP leg, and name one spelling of the warning level.
+
+README "Spans, with a logger that auto-correlates" says SpanLogger lines are tagged with `trace_id` and `span_id`, but `textHandler.Handle` ignores the context, so stdout lines never carry them; three seats were misled. The Configuration table lists `warn` and the "Log levels" table `warning`; both parse (`level.go`), and output prints `WARN`.
+
+Touches:
+
+- `README.md`: `### Spans, with a logger that auto-correlates` (small), `### Configuration` (small), `## Log levels` (small)

@@ -107,9 +107,19 @@ inner.Info("querying")  // tagged with the inner span
 ```
 
 The top-level `tel.Logger` is a separate `*Logger` type with no span
-binding — it always emits with `context.Background()`. Use it for
-process-wide messages (startup, shutdown, periodic stats) where there is
-no active span.
+binding. `Info`, `Warn` and the other plain methods emit with
+`context.Background()`: use them for process-wide messages (startup,
+shutdown, periodic stats) where there is no active span.
+
+Where the `ctx` you hold already carries a span, for example from
+`otelhttp`, pass it to `InfoContext`, `WarnContext`, `ErrorContext`,
+`VerboseContext` or `DebugContext`. The record correlates to that span, and
+you don't start a new one. Use a `SpanLogger` instead when the code starts
+its own span.
+
+```go
+tel.Logger.InfoContext(r.Context(), "request received", "path", r.URL.Path)
+```
 
 ### Joining an incoming trace
 
@@ -161,7 +171,7 @@ jobs.Add(ctx, 1)
 | `OTLPEndpoint`         | no       | `""`          | `""` disables OTLP entirely (stdout-only logs, noop traces/metrics). |
 | `Transport`            | no       | `TransportGRPC` | `TransportGRPC` (port 4317) or `TransportHTTP` (port 4318). |
 | `OTLPSecure`           | no       | `false`       | Set `true` to use TLS to the collector.                |
-| `Level`                | no       | `info`        | `error`/`warn`/`info`/`verbose`/`debug` (case-insensitive). |
+| `Level`                | no       | `info`        | `error`/`warn`/`info`/`verbose`/`debug` (case-insensitive; `warning` also works). |
 | `TraceSampleRatio`     | no       | `0` (always)  | `0` → always sample; `(0,1]` → ratio-based sampling.   |
 | `MetricExportInterval` | no       | SDK default (60s) | How often metrics are pushed.                      |
 | `LogExporter`          | no       | OTLP              | Override the log exporter (tests, non-OTLP backends). |
@@ -198,7 +208,7 @@ Five levels in slog's "higher value = more important" ordering:
 | Name      | slog.Level |
 |-----------|-----------:|
 | `error`   | 8          |
-| `warning` | 4          |
+| `warn`    | 4          |
 | `info`    | 0          |
 | `verbose` | -2         |
 | `debug`   | -4         |

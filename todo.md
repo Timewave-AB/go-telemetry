@@ -22,8 +22,8 @@
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 11 | 0.1.0 |  |  | **Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.** | 1 | 1 | 1 | 1 | 2 | 1 by 5 | 10.6 |
 | 8 | 0.1.0 |  |  | **Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.** | 2 | 1 | 1 | 2 | 3 | 3 by 5 | 7.5 |
-| 2 | 0.1.0 |  |  | **Make the README say trace_id and span_id reach only the OTLP leg, and name one spelling of the warning level.** | 1 | 2 | 1 | 2 | 1 | 3 by 3 | 7.2 |
 | 9 | 0.1.0 |  |  | **Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.** | 1 | 2 | 1 | 2 | 2 | 1 by 3 | 6.3 |
+| 2 | 0.1.0 |  |  | **Name one spelling of the warning level in the README.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
 
 ## Details
 
@@ -97,7 +97,7 @@ Settle the API's spelling with a bench of Go developers, as `CLAUDE.md` asks for
 
 ### 10. Write trace_id and span_id in every built-in format for each record logged inside a span.
 
-Today stdout lines carry no trace IDs, because `textHandler.Handle` ignores its context. Only the OTLP leg correlates, so someone reading `kubectl logs` can't jump from a line to its trace. Three comprehension seats expected the IDs to be there. In each built-in writer from item 12, plain text and JSON, take the span context from the record's context. When the span is valid, write `trace_id` and `span_id`: in plain text, in sorted place among the attributes. This changes what every program writes, which goal 6 allows for all programs alike, so it ships in a minor release. Revert item 2's README note that the IDs reach only OTLP.
+Today stdout lines carry no trace IDs, because `textHandler.Handle` ignores its context. Only the OTLP leg correlates, so someone reading `kubectl logs` can't jump from a line to its trace. Three comprehension seats expected the IDs to be there, as the README's "Spans, with a logger that auto-correlates" section promises. In each built-in writer from item 12, plain text and JSON, take the span context from the record's context. When the span is valid, write `trace_id` and `span_id`: in plain text, in sorted place among the attributes. This changes what every program writes, which goal 6 allows for all programs alike, so it ships in a minor release. Make the README's Spans and "Log format" sections say which formats carry the IDs.
 
 ### 11. Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.
 
@@ -107,14 +107,14 @@ Today stdout lines carry no trace IDs, because `textHandler.Handle` ignores its 
 
 The README is the only usage guide, and its code blocks are never compiled. Add `Example` functions in the root package for bootstrap, spans with a SpanLogger, joining an incoming trace, metrics and `OTel()` wiring, with `// Output:` where the output is fixed. Keep the README's blocks the same as the examples. A test that compares them is welcome, if it stays small.
 
-### 2. Make the README say trace_id and span_id reach only the OTLP leg, and name one spelling of the warning level.
-
-README "Spans, with a logger that auto-correlates" says SpanLogger lines are tagged with `trace_id` and `span_id`, but `textHandler.Handle` ignores the context, so stdout lines never carry them; three seats were misled. The Configuration table lists `warn` and the "Log levels" table `warning`; both parse (`level.go`), and output prints `WARN`.
-
-Touches:
-
-- `README.md`: `### Spans, with a logger that auto-correlates` (small), `### Configuration` (small), `## Log levels` (small)
-
 ### 9. Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.
 
 Someone choosing a logger asks what it costs per call. Add `Benchmark` functions for a log call with attrs through `tel.Logger` and through a SpanLogger, with stdout only and with an OTLP exporter override that discards. Report allocations. Put one short table in the README beside plain `slog.TextHandler`, and give the Go version and machine.
+
+### 2. Name one spelling of the warning level in the README.
+
+The README's Configuration table lists `warn` and its "Log levels" table lists `warning`. Both parse (`level.go`), and the output prints `WARN`. Use `warn` in both tables, and say in one place that `warning` is accepted too.
+
+Touches:
+
+- `README.md`: `### Configuration` (small), `## Log levels` (small)

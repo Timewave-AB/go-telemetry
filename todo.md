@@ -18,8 +18,7 @@
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
-| 4 | 0.1.0 |  | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 2.5 |
-| 12 | 0.1.0 | 4 |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
+| 12 | 0.1.0 |  |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 5.2 |
 
@@ -32,34 +31,6 @@
 Touches:
 
 - `renovate.json`
-
-### 4. Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.
-
-The scoring run at PR #16 (1c598ed) scored Navigation 7.13, Locality 6.00, Shape 6.88, Self-sufficiency 6.63 and Overall 6.63, under the floor of 7.0. Aim at Locality first, then Shape and Self-sufficiency, until every mean reaches 7.0. The seats' places:
-
-- Locality: `internal/core/init.go:203` `buildSlog`: OTLP log fan-out is decided by a type assertion on Init's noop placeholder, not by `logsOn`; the stdout-before-bridge order (:209) is implicit, and stdout write errors reach OnError only when OTLP is on.
-- Locality: `internal/core/otlp_logs.go:65` `newLogExporter` (with `otlp_traces.go:26`, `otlp_metrics.go:29`): endpoint and TLS handling copied across three files and two transports, where the next connection option will rot.
-- Locality: `internal/core/init.go:65` `Init`: a process-global `otel.SetErrorHandler` that a later Init overwrites, against "Multiple Init calls are independent"; `OnError` runs synchronously in the log path with no word on re-entry.
-- Shape: `internal/core/init.go:65` `Init`: 95 lines; init.go carries six units; the ServiceVersion check at :73 can never fire, and `options.go:34` calls ServiceVersion required while it falls back to "unknown".
-- Self-sufficiency: `internal/core/handler_multi.go:27` `multiHandler.Handle`: whether the OTLP leg can block the caller (goal 5) is answered only in SDK source; state it where the batch processors are built.
-- Self-sufficiency: `internal/core/otlp_logs.go:59` `severityFor`: the otelslog severity offset is taken on trust.
-- Shape: `internal/core/options.go:97` `resolveOTLPEndpoint`: the IPv6 LastIndex trick is unexplained, and a scheme is silently read as a port.
-
-One refactor, not touch-ups: let `Init` pass `logsOn` to `buildSlog`, pull the shared exporter config into one helper, split the bundle's types and shutdown/flush out of init.go, fix the ServiceVersion story, and state the non-blocking and severity rules where they're enforced.
-
-Item 1 goes first: both change `buildSlog`, and the race fix is the smaller, urgent change.
-
-Touches:
-
-- `internal/core/init.go`: lines 35-260
-- `internal/core/options.go`: lines 34-40 (small), lines 97-110
-- `internal/core/otlp_logs.go`: lines 14-84
-- `internal/core/otlp_traces.go`: lines 13-45
-- `internal/core/otlp_metrics.go`: lines 13-48
-- `internal/core/handler_multi.go`: lines 9-42 (small)
-- `internal/core/bundle.go`
-- `internal/core/otlp_exporter_config.go`
-- `internal/core/init_test.go`
 
 ### 12. Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.
 

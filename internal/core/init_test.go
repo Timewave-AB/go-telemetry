@@ -51,13 +51,16 @@ func TestInitRejectsUnknownTransport(t *testing.T) {
 
 func TestInitRejectsEndpointWithScheme(t *testing.T) {
 	opts := baseOpts()
-	opts.OTLPEndpoint = "http://collector:4318"
+	opts.OTLPEndpoint = "http://user:hunter2@collector:4318"
 	_, err := Init(context.Background(), opts)
 	if err == nil {
 		t.Fatal("expected an error for an OTLPEndpoint with a scheme")
 	}
 	if !strings.Contains(err.Error(), "OTLPEndpoint") {
 		t.Errorf("error %q does not name OTLPEndpoint", err)
+	}
+	if strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("error %q repeats the endpoint's password", err)
 	}
 }
 
@@ -86,6 +89,42 @@ func TestStdoutWriteErrorReachesOnErrorWithoutOTLP(t *testing.T) {
 
 	if len(got) != 1 {
 		t.Fatalf("OnError got %d errors, want 1: %v", len(got), got)
+	}
+}
+
+func TestOnErrorMayLogThroughItsOwnBundle(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	_ = r.Close()
+	_ = w.Close()
+	orig := os.Stdout
+	os.Stdout = w // every write to a closed file fails
+	defer func() { os.Stdout = orig }()
+
+	var tel *Telemetry
+	calls := 0
+	opts := baseOpts()
+	opts.OnError = func(error) {
+		calls++
+		if calls > 3 {
+			t.Fatal("OnError re-entered through its own log call")
+		}
+		tel.Logger.Error("reporting a write error")
+	}
+	defer restoreDefaultOtelErrorHandler()
+	tel, err = Init(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	tel.Logger.Info("lost line")
+	tel.Logger.Info("second lost line")
+
+	if calls != 2 {
+		t.Errorf("OnError ran %d times, want once per failed log call: 2", calls)
 	}
 }
 
@@ -327,7 +366,7 @@ type stubProvider struct {
 	shutdown func(context.Context) error
 }
 
-func (stubProvider) ForceFlush(context.Context) error       { return nil }
+func (stubProvider) ForceFlush(context.Context) error     { return nil }
 func (s stubProvider) Shutdown(ctx context.Context) error { return s.shutdown(ctx) }
 
 func TestFlushOnNoopProvidersReturnsNil(t *testing.T) {

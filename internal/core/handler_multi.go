@@ -4,16 +4,33 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync/atomic"
 )
 
 // multiHandler fans a record out to all child handlers. Errors are joined,
 // never short-circuited: a failing OTLP exporter must not suppress stdout.
-// onError, when non-nil, receives the joined error each Handle call —
-// without it, slog discards the error from Handler.Handle. It runs on the
-// logging goroutine, so Options.OnError's rule against logging from it holds.
 type multiHandler struct {
 	handlers []slog.Handler
-	onError  func(error)
+	reporter *errorReporter // nil when Options.OnError is unset
+}
+
+// errorReporter hands each log call's write errors to Options.OnError,
+// which slog would otherwise discard. One reporter serves a bundle's logger
+// and every logger derived from it.
+type errorReporter struct {
+	onError func(error)
+	busy    atomic.Bool
+}
+
+// report calls onError on the logging goroutine. While one call runs, an
+// error from any other log call is dropped: that lets onError log through
+// its own bundle without recursing when that log call fails too.
+func (r *errorReporter) report(err error) {
+	if r == nil || err == nil || !r.busy.CompareAndSwap(false, true) {
+		return
+	}
+	defer r.busy.Store(false)
+	r.onError(err)
 }
 
 func (m *multiHandler) Enabled(ctx context.Context, lvl slog.Level) bool {
@@ -36,9 +53,7 @@ func (m *multiHandler) Handle(ctx context.Context, r slog.Record) error {
 		}
 	}
 	joined := errors.Join(errs...)
-	if joined != nil && m.onError != nil {
-		m.onError(joined)
-	}
+	m.reporter.report(joined)
 	return joined
 }
 
@@ -47,7 +62,7 @@ func (m *multiHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	for i, h := range m.handlers {
 		out[i] = h.WithAttrs(attrs)
 	}
-	return &multiHandler{handlers: out, onError: m.onError}
+	return &multiHandler{handlers: out, reporter: m.reporter}
 }
 
 func (m *multiHandler) WithGroup(name string) slog.Handler {
@@ -55,5 +70,5 @@ func (m *multiHandler) WithGroup(name string) slog.Handler {
 	for i, h := range m.handlers {
 		out[i] = h.WithGroup(name)
 	}
-	return &multiHandler{handlers: out, onError: m.onError}
+	return &multiHandler{handlers: out, reporter: m.reporter}
 }

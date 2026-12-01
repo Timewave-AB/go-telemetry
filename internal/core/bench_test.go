@@ -12,12 +12,10 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-// Each benchmark logs one record with three attributes and writes stdout to
-// the null device, so the figures count formatting and fan-out, not a
-// terminal. The OTLP legs use exporters that discard what they receive: the
-// figures count the SDK's work on the caller's goroutine, not the network.
-// The README quotes them; rerun with
-// `go test -run '^$' -bench . -benchmem ./internal/core`.
+// The README's cost table quotes these. Rerun them with
+// `docker compose run --rm test go test -run '^$' -bench . -benchmem -count 3 ./internal/core`.
+// Each logs one record with three attributes; stdout goes to the null device
+// and the OTLP exporters discard what they receive.
 
 type discardLogExporter struct{}
 

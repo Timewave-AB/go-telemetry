@@ -27,7 +27,7 @@ const (
 func TestSilentCollectorNeverBlocksTheProgram(t *testing.T) {
 	for _, transport := range []Transport{TransportGRPC, TransportHTTP} {
 		t.Run(transport.String(), func(t *testing.T) {
-			addr, accepted := startSilentCollector(t)
+			addr, connected := startSilentCollector(t)
 
 			stdout, restore := captureStdout(t)
 			restoreOnce := sync.OnceValue(func() string { restore(); return stdout.String() })
@@ -67,9 +67,7 @@ func TestSilentCollectorNeverBlocksTheProgram(t *testing.T) {
 
 			// A collector no exporter reached wouldn't prove anything: each
 			// exporter must be stuck on it before Shutdown runs.
-			if got := accepted(); got < blockingExporters {
-				t.Errorf("collector accepted %d connections, want at least %d", got, blockingExporters)
-			}
+			awaitConnections(t, connected, blockingExporters)
 
 			ctx, cancel := context.WithTimeout(context.Background(), blockingShutdown)
 			defer cancel()
@@ -87,7 +85,8 @@ func TestSilentCollectorNeverBlocksTheProgram(t *testing.T) {
 	}
 }
 
-// within fails the test when fn outlasts max, even if fn never returns.
+// within fails the test when fn outlasts max, even if fn never returns. The
+// time limit is the behaviour under test, so this test asserts on the clock.
 func within(t *testing.T, max time.Duration, what string, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
@@ -102,15 +101,32 @@ func within(t *testing.T, max time.Duration, what string, fn func()) {
 	}
 }
 
+// awaitConnections waits until the collector has signalled want connections.
+// The signal can trail the call that made the connection, so a count read
+// right after the emit phases could miss one.
+func awaitConnections(t *testing.T, connected <-chan struct{}, want int) {
+	t.Helper()
+	timeout := time.After(time.Second)
+	for got := 0; got < want; got++ {
+		select {
+		case <-connected:
+		case <-timeout:
+			t.Errorf("collector accepted %d connections, want at least %d", got, want)
+			return
+		}
+	}
+}
+
 // startSilentCollector listens on a loopback port, accepts every connection
 // and never reads from or writes to it. It returns the listener's address and
-// a function that counts the connections accepted so far.
-func startSilentCollector(t *testing.T) (string, func() int) {
+// a channel that receives one value per connection accepted.
+func startSilentCollector(t *testing.T) (string, <-chan struct{}) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
+	connected := make(chan struct{}, 1024)
 	var mu sync.Mutex
 	var conns []net.Conn
 	go func() {
@@ -122,6 +138,10 @@ func startSilentCollector(t *testing.T) (string, func() int) {
 			mu.Lock()
 			conns = append(conns, c)
 			mu.Unlock()
+			select {
+			case connected <- struct{}{}:
+			default:
+			}
 		}
 	}()
 	t.Cleanup(func() {
@@ -132,10 +152,5 @@ func startSilentCollector(t *testing.T) (string, func() int) {
 			_ = c.Close()
 		}
 	})
-	accepted := func() int {
-		mu.Lock()
-		defer mu.Unlock()
-		return len(conns)
-	}
-	return ln.Addr().String(), accepted
+	return ln.Addr().String(), connected
 }

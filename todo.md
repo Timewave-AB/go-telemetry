@@ -50,6 +50,10 @@ Goal 5 says telemetry never takes a program down, but nothing tests it: it rests
 
 Start a TCP listener in the test that accepts and never replies, on gRPC and on HTTP. Then check that Init returns at once, that 10,000 log calls and spans finish in well under a second, that stdout still gets every line, and that Shutdown returns by its context's deadline. Where a check fails, file the fix as a defect.
 
+Touches:
+
+- `internal/core/otlp_blocking_test.go`
+
 ### 3. Drop the Jira ticket ID from the pull request template, as AGENTS.md says.
 
 `.github/pull_request_template.md` asks for a `TW-XXXX` title in Swedish; AGENTS.md says this repo doesn't use Jira and titles carry no ticket ID. Three seats flagged the contradiction.
@@ -62,9 +66,19 @@ Touches:
 
 `renovate.json` automerges only modules at 1.0 or above. Most of the logs stack is still 0.x (`otel/log`, `otelslog`, the `otlplog` exporters), so each OpenTelemetry Go release waits for a person. Partial updates also broke the build once ("Bump otelslog and otlpmetricgrpc so the stack compiles against otel/log v0.22.0"). Put all of `go.opentelemetry.io/**` in one group so they move together, and automerge the group on a green `vet + race` check. Leave cutting the release to a person.
 
+Touches:
+
+- `renovate.json`
+
 ### 6. Prove that one Init call delivers logs, traces and metrics to an OTLP collector, over gRPC and over HTTP.
 
 `TestInitGRPCTransportBuildsRealProviders` and `TestInitHTTPTransportBuildsRealProviders` show that the providers are built, not that anything arrives. Run an in-process OTLP receiver in the test, a third party's protocol, so a fake is allowed. After a single Init with only `ServiceName` and `OTLPEndpoint` set, check that one log record, one span and one metric arrive, each carrying `service.name`, and that the log record carries the span's trace and span IDs.
+
+Touches:
+
+- `internal/core/otlp_delivery_test.go`
+- `go.mod`
+- `go.sum`
 
 ### 4. Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.
 
@@ -100,21 +114,54 @@ Today `buildSlog` always writes plain text to `os.Stdout`, beside the OTLP leg. 
 
 Settle the API's spelling with a bench of Go developers, as `CLAUDE.md` asks for a new config key. Document the built-in JSON format as fixed, like the text one. Rewrite the README's "Log format" section, which today says the format is fixed by design, and the Configuration table. Item 4 goes first, because it reworks `buildSlog`, where the writers are wired. Item 10 then puts the trace IDs into every built-in format.
 
+Touches:
+
+- `internal/core/options.go`: lines 40-95
+- `internal/core/init.go`: lines 203-212
+- `internal/core/writers.go`
+- `internal/core/handler_json.go`
+- `internal/core/writers_test.go`
+- `telemetry.go`
+- `README.md`: `### Configuration`, `## Log format`
+
 ### 10. Write trace_id and span_id in every built-in format for each record logged inside a span.
 
 Today stdout lines carry no trace IDs, because `textHandler.Handle` ignores its context. Only the OTLP leg correlates, so someone reading `kubectl logs` can't jump from a line to its trace. Three comprehension seats expected the IDs to be there, as the README's "Spans, with a logger that auto-correlates" section promises. In each built-in writer from item 12, plain text and JSON, take the span context from the record's context. When the span is valid, write `trace_id` and `span_id`: in plain text, in sorted place among the attributes. This changes what every program writes, which goal 6 allows for all programs alike, so it ships in a minor release. Make the README's Spans and "Log format" sections say which formats carry the IDs.
+
+Touches:
+
+- `internal/core/handler_text.go`: lines 38-64
+- `internal/core/handler_json.go`
+- `internal/core/handler_text_test.go`
+- `README.md`: `### Spans, with a logger that auto-correlates` (small), `## Log format` (small)
 
 ### 11. Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.
 
 `Logger` always logs with `context.Background()`. In an HTTP handler whose context already holds a span, for example from `otelhttp` or a Tracer.Start further up, the only way to correlate is to start a new span. Add `DebugContext`, `VerboseContext`, `InfoContext`, `WarnContext` and `ErrorContext`, mirroring slog's names, and document when to use them instead of a SpanLogger.
 
+Touches:
+
+- `internal/core/logger.go`: lines 8-38
+- `internal/core/logger_test.go`
+- `README.md`: `### Spans, with a logger that auto-correlates` (small)
+
 ### 8. Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.
 
 The README is the only usage guide, and its code blocks are never compiled. Add `Example` functions in the root package for bootstrap, spans with a SpanLogger, joining an incoming trace, metrics and `OTel()` wiring, with `// Output:` where the output is fixed. Keep the README's blocks the same as the examples. A test that compares them is welcome, if it stays small.
 
+Touches:
+
+- `example_test.go`
+- `README.md`: `## Usage` (small)
+
 ### 9. Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.
 
 Someone choosing a logger asks what it costs per call. Add `Benchmark` functions for a log call with attrs through `tel.Logger` and through a SpanLogger, with stdout only and with an OTLP exporter override that discards. Report allocations. Put one short table in the README beside plain `slog.TextHandler`, and give the Go version and machine.
+
+Touches:
+
+- `internal/core/bench_test.go`
+- `README.md`: `## Log format` (small)
 
 ### 2. Name one spelling of the warning level in the README.
 

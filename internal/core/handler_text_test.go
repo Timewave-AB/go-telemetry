@@ -245,11 +245,10 @@ type emptyStringer struct{}
 
 func (emptyStringer) String() string { return "" }
 
-// concurrentWorkers is how many goroutines the race tests run at once.
 const concurrentWorkers = 32
 
-// runConcurrently starts fn in concurrentWorkers goroutines, released together,
-// and waits for all of them.
+// runConcurrently runs fn in concurrentWorkers goroutines that all wait on one
+// channel before they start, so they overlap, and returns when all are done.
 func runConcurrently(fn func(worker int)) {
 	var ready, done sync.WaitGroup
 	start := make(chan struct{})
@@ -268,6 +267,16 @@ func runConcurrently(fn func(worker int)) {
 	done.Wait()
 }
 
+// emitFromWorker is emit for a goroutine other than the test's: t.Fatalf may
+// only run on the test's own goroutine, so it reports with t.Errorf.
+func emitFromWorker(t *testing.T, h slog.Handler, msg string, attrs ...slog.Attr) {
+	r := slog.NewRecord(fixedTime, LevelInfo, msg, 0)
+	r.AddAttrs(attrs...)
+	if err := h.Handle(context.Background(), r); err != nil {
+		t.Errorf("Handle: %v", err)
+	}
+}
+
 func TestTextHandlerConcurrentRootAndClonesKeepLinesWhole(t *testing.T) {
 	h, buf := newTextHandlerForTest(t, LevelInfo)
 	runConcurrently(func(w int) {
@@ -276,7 +285,7 @@ func TestTextHandlerConcurrentRootAndClonesKeepLinesWhole(t *testing.T) {
 			handler = h.WithAttrs([]slog.Attr{slog.Int("clone", w)})
 		}
 		for i := 0; i < 50; i++ {
-			emit(t, handler, LevelInfo, "concurrent", slog.Int("worker", w))
+			emitFromWorker(t, handler, "concurrent", slog.Int("worker", w))
 		}
 	})
 
@@ -292,14 +301,14 @@ func TestTextHandlerConcurrentRootAndClonesKeepLinesWhole(t *testing.T) {
 }
 
 func TestTextHandlerConcurrentNestedGroupsKeepTheirOwnPrefix(t *testing.T) {
-	// Three WithGroup calls leave h.groups with spare capacity, which a nested
-	// group attribute must not write into.
+	// Three WithGroup calls leave h.groups with spare capacity. Handling a group
+	// attribute must not write its key into that shared capacity.
 	root, buf := newTextHandlerForTest(t, LevelInfo)
 	h := root.WithGroup("a").WithGroup("b").WithGroup("c")
 	runConcurrently(func(w int) {
 		group := slog.Group("g"+strconv.Itoa(w), slog.Int("k", w))
 		for i := 0; i < 50; i++ {
-			emit(t, h, LevelInfo, "nested", group)
+			emitFromWorker(t, h, "nested", group)
 		}
 	})
 

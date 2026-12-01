@@ -42,30 +42,31 @@ go get github.com/Timewave-AB/go-telemetry
 
 ### Bootstrap
 
+With these imports, in `main`:
+
 ```go
 import (
-    "context"
+	"context"
 
-    "github.com/Timewave-AB/go-telemetry"
+	"github.com/Timewave-AB/go-telemetry"
 )
 
-func main() {
-    ctx := context.Background()
-    tel, err := telemetry.Init(ctx, telemetry.Options{
-        Level:          "info",
-        OTLPEndpoint:   "otel-collector:4317", // empty disables OTLP entirely
-        ServiceName:    "queue-worker",
-        ServiceVersion: "", // empty → debug.ReadBuildInfo()
-        Transport:      telemetry.TransportGRPC, // default; or TransportHTTP
-    })
-    if err != nil {
-        panic(err)
-    }
-    defer tel.Shutdown(ctx)
-
-    tel.Logger.Info("started", "workers", 4)
+ctx := context.Background()
+tel, err := telemetry.Init(ctx, telemetry.Options{
+	Level:          "info",
+	OTLPEndpoint:   "otel-collector:4317", // empty disables OTLP entirely
+	ServiceName:    "queue-worker",
+	ServiceVersion: "",                      // empty → debug.ReadBuildInfo()
+	Transport:      telemetry.TransportGRPC, // default; or TransportHTTP
+})
+if err != nil {
+	panic(err)
 }
+defer tel.Shutdown(ctx)
+
+tel.Logger.Info("started", "workers", 4)
 ```
+
 
 ### Spans, with a logger that auto-correlates
 
@@ -74,23 +75,22 @@ to the new span. The records that `log.Info(...)` calls through it send to
 the collector are tagged with the span's `trace_id` and `span_id` — no need
 to thread the context through every log call. Stdout lines carry no IDs. End the span via `log.Span().End()`.
 
+In a function that has `ctx` and `username` and returns nothing:
+
 ```go
-func handleLogin(ctx context.Context, tel *telemetry.Telemetry, username string) error {
-    ctx, log := tel.Tracer.Start(ctx, "login")
-    defer log.Span().End()
+ctx, log := tel.Tracer.Start(ctx, "login")
+defer log.Span().End()
 
-    log = log.With("username", username)
-    log.Info("user is trying to login")
+log = log.With("username", username)
+log.Info("user is trying to login")
 
-    if err := authenticate(ctx, username); err != nil {
-        log.Span().RecordError(err)
-        log.Error("login failed", "err", err)
-        return err
-    }
-
-    log.Info("login succeeded")
-    return nil
+if err := authenticate(ctx, username); err != nil {
+	log.Span().RecordError(err)
+	log.Error("login failed", "err", err)
+	return // or `return err`, where the function returns an error
 }
+
+log.Info("login succeeded")
 ```
 
 Nested spans work the same way — pass the returned `ctx` to the next
@@ -103,7 +103,7 @@ log.Info("received")
 
 ctx, inner := tel.Tracer.Start(ctx, "db.query")
 defer inner.Span().End()
-inner.Info("querying")  // tagged with the inner span
+inner.Info("querying") // tagged with the inner span
 ```
 
 The top-level `tel.Logger` is a separate `*Logger` type with no span
@@ -141,20 +141,18 @@ proxy's request in Tempo/Grafana instead of in a detached trace. A
 missing or invalid header falls back to a fresh trace; `Extract` never
 errors.
 
+In an HTTP handler, with `r` the `*http.Request`:
+
 ```go
 import (
-    "net/http"
-
-    "go.opentelemetry.io/otel/propagation"
-    "go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
-func handler(w http.ResponseWriter, r *http.Request) {
-    ctx := tel.Tracer.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
-    ctx, log := tel.Tracer.Start(ctx, "GET /thing", trace.WithSpanKind(trace.SpanKindServer))
-    defer log.Span().End()
-    log.Info("handling request")
-}
+ctx := tel.Tracer.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+ctx, log := tel.Tracer.Start(ctx, "GET /thing", trace.WithSpanKind(trace.SpanKindServer))
+defer log.Span().End()
+log.Info("handling request")
 ```
 
 `Extract` uses the composite propagator (`TraceContext` + `Baggage`) also
@@ -261,9 +259,9 @@ import "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 h := tel.OTel()
 client := &http.Client{
-    Transport: otelhttp.NewTransport(http.DefaultTransport,
-        otelhttp.WithTracerProvider(h.TracerProvider),
-        otelhttp.WithPropagators(h.Propagator)),
+	Transport: otelhttp.NewTransport(http.DefaultTransport,
+		otelhttp.WithTracerProvider(h.TracerProvider),
+		otelhttp.WithPropagators(h.Propagator)),
 }
 ```
 

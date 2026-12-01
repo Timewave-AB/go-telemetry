@@ -88,7 +88,6 @@ func TestLoggerAllLevels(t *testing.T) {
 }
 
 func TestLoggerEmitsWithBackgroundContext(t *testing.T) {
-	// The plain methods emit with context.Background().
 	log, h := newTestLogger()
 	log.Info("x")
 	if got := h.records()[0].ctx; got != context.Background() {
@@ -127,29 +126,37 @@ func TestLoggerSlogReturnsUnderlying(t *testing.T) {
 }
 
 func TestLoggerContextMethodsEmitWithGivenContext(t *testing.T) {
-	ctx := context.WithValue(context.Background(), ctxKey{}, "request")
-	log, h := newTestLogger()
-	log.DebugContext(ctx, "d", "k", "v")
-	log.VerboseContext(ctx, "v")
-	log.InfoContext(ctx, "i")
-	log.WarnContext(ctx, "w")
-	log.ErrorContext(ctx, "e")
-	wants := []slog.Level{LevelDebug, LevelVerbose, LevelInfo, LevelWarning, LevelError}
-	recs := h.records()
-	if len(recs) != len(wants) {
-		t.Fatalf("expected %d records, got %d", len(wants), len(recs))
+	cases := []struct {
+		name  string
+		call  func(l *Logger, ctx context.Context, msg string, args ...any)
+		level slog.Level
+	}{
+		{"DebugContext", (*Logger).DebugContext, LevelDebug},
+		{"VerboseContext", (*Logger).VerboseContext, LevelVerbose},
+		{"InfoContext", (*Logger).InfoContext, LevelInfo},
+		{"WarnContext", (*Logger).WarnContext, LevelWarning},
+		{"ErrorContext", (*Logger).ErrorContext, LevelError},
 	}
-	for i, w := range wants {
-		if recs[i].rec.Level != w {
-			t.Errorf("record %d level = %v, want %v", i, recs[i].rec.Level, w)
-		}
-		if recs[i].ctx != ctx {
-			t.Errorf("record %d ctx = %v, want the given ctx", i, recs[i].ctx)
-		}
-	}
-	var got string
-	recs[0].rec.Attrs(func(a slog.Attr) bool { got = a.Key + "=" + a.Value.String(); return true })
-	if got != "k=v" {
-		t.Errorf("attrs = %q, want k=v", got)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.WithValue(context.Background(), ctxKey{}, "request")
+			log, h := newTestLogger()
+			tc.call(log, ctx, "msg", "k", "v")
+			recs := h.records()
+			if len(recs) != 1 {
+				t.Fatalf("expected 1 record, got %d", len(recs))
+			}
+			if recs[0].rec.Level != tc.level {
+				t.Errorf("level = %v, want %v", recs[0].rec.Level, tc.level)
+			}
+			if recs[0].ctx != ctx {
+				t.Errorf("ctx = %v, want the given ctx", recs[0].ctx)
+			}
+			var got string
+			recs[0].rec.Attrs(func(a slog.Attr) bool { got = a.Key + "=" + a.Value.String(); return true })
+			if got != "k=v" {
+				t.Errorf("attrs = %q, want k=v", got)
+			}
+		})
 	}
 }

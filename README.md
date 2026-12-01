@@ -225,8 +225,10 @@ they get.
 | `SpanLogger`, stdout and OTLP | 5,690 | 1,281 |        11 |
 
 The OTLP rows add the record's conversion and its hand-off to the batch
-processor, which run on the caller's goroutine. Encoding and sending happen
-in the background and aren't counted. Differences under 10% are noise.
+processor on the caller's goroutine. They leave out wire encoding and
+network I/O, since the exporters discard the batch. The three runs of one
+row differed by up to 28%, so read `tel.Logger` and `SpanLogger` as the same
+cost.
 
 ## Log levels
 

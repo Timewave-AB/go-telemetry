@@ -185,12 +185,16 @@ jobs.Add(ctx, 1)
 | `LogExporter`          | no       | OTLP              | Override the log exporter (tests, non-OTLP backends). |
 | `TraceExporter`        | no       | OTLP              | Override the trace exporter.                          |
 | `MetricExporter`       | no       | OTLP              | Override the metric exporter.                         |
-| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, stdout included. Don't log through the same bundle from it. |
+| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, stdout included. |
 
-`OTLPEndpoint` is `host[:port]` without a scheme: `Init` returns an error
-for a URL such as `http://collector:4318`. If `OTLPEndpoint` has no port, the default port for the chosen transport
-is filled in automatically. Setting a per-signal exporter override
-enables that signal even when `OTLPEndpoint` is empty.
+- `OTLPEndpoint` is `host[:port]` without a scheme: `Init` returns an
+  error for a URL such as `http://collector:4318`.
+- If `OTLPEndpoint` has no port, the default port for the chosen transport
+  is filled in automatically.
+- Setting a per-signal exporter override enables that signal even when
+  `OTLPEndpoint` is empty.
+- `OnError` may log through the same bundle: while one `OnError` call
+  runs, the write errors of other log calls are dropped.
 
 ## Log format
 

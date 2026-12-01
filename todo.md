@@ -22,7 +22,6 @@
 | 4 | 0.1.0 |  | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
 | 12 | 0.1.0 | 4 |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
-| 9 | 0.1.0 |  |  | **Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.** | 1 | 2 | 1 | 2 | 2 | 1 by 3 | 6.3 |
 
 ## Details
 
@@ -96,12 +95,3 @@ Touches:
 - `internal/core/handler_json.go`
 - `internal/core/handler_text_test.go`
 - `README.md`: `### Spans, with a logger that auto-correlates` (small), `## Log format` (small)
-
-### 9. Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.
-
-Someone choosing a logger asks what it costs per call. Add `Benchmark` functions for a log call with attrs through `tel.Logger` and through a SpanLogger, with stdout only and with an OTLP exporter override that discards. Report allocations. Put one short table in the README beside plain `slog.TextHandler`, and give the Go version and machine.
-
-Touches:
-
-- `internal/core/bench_test.go`
-- `README.md`: `## Log format` (small)

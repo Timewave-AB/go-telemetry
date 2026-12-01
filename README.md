@@ -70,9 +70,9 @@ func main() {
 ### Spans, with a logger that auto-correlates
 
 `tel.Tracer.Start` returns the child context and a `*SpanLogger` bound
-to the new span. `log.Info(...)` calls through it are tagged with the
-span's `trace_id` and `span_id` — no need to thread the context through
-every log call. End the span via `log.Span().End()`.
+to the new span. The records that `log.Info(...)` calls through it send to
+the collector are tagged with the span's `trace_id` and `span_id` — no need
+to thread the context through every log call. Stdout lines carry no IDs. End the span via `log.Span().End()`.
 
 ```go
 func handleLogin(ctx context.Context, tel *telemetry.Telemetry, username string) error {
@@ -113,7 +113,8 @@ shutdown, periodic stats) where there is no active span.
 
 Where the `ctx` you hold already carries a span, pass it to `DebugContext`,
 `VerboseContext`, `InfoContext`, `WarnContext` or `ErrorContext`. The record
-correlates to that span, and you don't start a new one. Use a `SpanLogger`
+sent to the collector correlates to that span, and you don't start a new one.
+Stdout lines carry no `trace_id` or `span_id`. Use a `SpanLogger`
 instead when the code starts its own span.
 
 An `otelhttp` handler puts a span in the request's `ctx` only when it is

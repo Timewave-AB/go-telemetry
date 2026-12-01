@@ -12,10 +12,8 @@ import (
 	"github.com/Timewave-AB/go-telemetry"
 )
 
-// The README's Go blocks are copied from these examples, and
-// TestReadmeBlocksMatchExamples fails when one drifts. None has an
-// "// Output:" comment: every stdout line starts with a timestamp, so the
-// examples are compiled but not run.
+// Don't add an "// Output:" comment: every stdout line starts with a
+// timestamp. Without one, go test compiles these examples but doesn't run them.
 
 // exampleTelemetry stands in for the bootstrap that the other examples
 // assume has already run.
@@ -48,7 +46,7 @@ func ExampleInit() {
 	tel.Logger.Info("started", "workers", 4)
 }
 
-func ExampleTracer_Start() {
+func ExampleTracer_login() {
 	tel, ctx, username := exampleTelemetry(), context.Background(), "alice"
 
 	ctx, log := tel.Tracer.Start(ctx, "login")
@@ -60,13 +58,13 @@ func ExampleTracer_Start() {
 	if err := authenticate(ctx, username); err != nil {
 		log.Span().RecordError(err)
 		log.Error("login failed", "err", err)
-		return
+		return // or `return err`, where the function returns an error
 	}
 
 	log.Info("login succeeded")
 }
 
-func ExampleTracer_Start_nested() {
+func ExampleTracer_nested() {
 	tel, ctx := exampleTelemetry(), context.Background()
 
 	ctx, log := tel.Tracer.Start(ctx, "request")
@@ -78,7 +76,7 @@ func ExampleTracer_Start_nested() {
 	inner.Info("querying") // tagged with the inner span
 }
 
-func ExampleTracer_Extract() {
+func ExampleTracer_extract() {
 	tel := exampleTelemetry()
 	r := httptest.NewRequest(http.MethodGet, "/thing", nil)
 
@@ -95,7 +93,7 @@ func ExampleTelemetry_metrics() {
 	jobs.Add(ctx, 1)
 }
 
-func ExampleTelemetry_OTel() {
+func ExampleTelemetry_globals() {
 	tel := exampleTelemetry()
 
 	h := tel.OTel()

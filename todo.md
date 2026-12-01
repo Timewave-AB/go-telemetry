@@ -6,7 +6,7 @@
 
 `Bar = 1`
 
-`Next ID = 12`
+`Next ID = 13`
 
 ## Items
 
@@ -21,7 +21,8 @@
 | 6 | 0.0.5 |  |  | **Prove that one Init call delivers logs, traces and metrics to an OTLP collector, over gRPC and over HTTP.** | 2 | 2 | 1 | 3 | 4 | 4 by 6 | 12.5 |
 | 8 | 0.0.5 |  |  | **Turn the README's examples into Example tests, so pkg.go.dev shows them and an example that drifts from the API fails the gate.** | 2 | 1 | 1 | 2 | 3 | 3 by 5 | 7.5 |
 | 9 | 0.0.5 |  |  | **Benchmark a log call with stdout only and with stdout plus OTLP, and state the cost in the README.** | 1 | 2 | 1 | 2 | 2 | 1 by 3 | 6.3 |
-| 10 | 0.1.0 |  |  | **Print trace_id and span_id on every stdout line logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
+| 12 | 0.1.0 | 4 |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
+| 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 11 | 0.1.0 |  |  | **Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.** | 1 | 1 | 1 | 1 | 2 | 1 by 5 | 10.6 |
 
 ## Details
@@ -104,9 +105,15 @@ The README is the only usage guide, and its code blocks are never compiled. Add 
 
 Someone choosing a logger asks what it costs per call. Add `Benchmark` functions for a log call with attrs through `tel.Logger` and through a SpanLogger, with stdout only and with an OTLP exporter override that discards. Report allocations. Put one short table in the README beside plain `slog.TextHandler`, and give the Go version and machine.
 
-### 10. Print trace_id and span_id on every stdout line logged inside a span.
+### 12. Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.
 
-Today stdout lines carry no trace IDs, because `textHandler.Handle` ignores its context. Only the OTLP leg correlates, so someone reading `kubectl logs` can't jump from a line to its trace. Three comprehension seats expected the IDs to be there. Take the span context from the record's context and write `trace_id=… span_id=…` in sorted place among the attributes, only when the span is valid. This changes what every program writes, so goal 6 still holds, but it ships in a minor release. It needs item 2's README change to be reverted.
+Today `buildSlog` always writes plain text to `os.Stdout`, beside the OTLP leg. Instead, `Options` takes a list of writers. Each writer pairs a destination with a format: the built-in plain-text writer, a new built-in JSON writer, or a writer the caller implements, for example a `slog.Handler` or a small interface the package defines. With no writers set, the package writes plain text to stdout as today (goal 6). Every writer sits behind the same `Level` gate and the fan-out rules of `multiHandler`: one writer failing doesn't stop the others, and its error reaches `OnError`.
+
+Settle the API's spelling with a bench of Go developers, as `CLAUDE.md` asks for a new config key. Document the built-in JSON format as fixed, like the text one. Rewrite the README's "Log format" section, which today says the format is fixed by design, and the Configuration table. Item 4 goes first, because it reworks `buildSlog`, where the writers are wired. Item 10 then puts the trace IDs into every built-in format.
+
+### 10. Write trace_id and span_id in every built-in format for each record logged inside a span.
+
+Today stdout lines carry no trace IDs, because `textHandler.Handle` ignores its context. Only the OTLP leg correlates, so someone reading `kubectl logs` can't jump from a line to its trace. Three comprehension seats expected the IDs to be there. In each built-in writer from item 12, plain text and JSON, take the span context from the record's context. When the span is valid, write `trace_id` and `span_id`: in plain text, in sorted place among the attributes. This changes what every program writes, which goal 6 allows for all programs alike, so it ships in a minor release. Revert item 2's README note that the IDs reach only OTLP.
 
 ### 11. Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.
 

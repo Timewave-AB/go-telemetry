@@ -128,6 +128,46 @@ func TestOnErrorMayLogThroughItsOwnBundle(t *testing.T) {
 	}
 }
 
+func TestSDKErrorReachesOnErrorOnceWhenOnErrorLogs(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	_ = r.Close()
+	_ = w.Close()
+	orig := os.Stdout
+	os.Stdout = w // every write to a closed file fails
+	defer func() { os.Stdout = orig }()
+
+	var tel *Telemetry
+	var got []error
+	opts := baseOpts()
+	opts.OnError = func(err error) {
+		got = append(got, err)
+		tel.Logger.Error("reporting an error")
+	}
+	defer restoreDefaultOtelErrorHandler()
+	tel, err = Init(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	sdkErr := errors.New("export failed")
+	otelHandle(sdkErr)
+	otelHandle(sdkErr)
+
+	if len(got) != 2 || got[0] != sdkErr || got[1] != sdkErr {
+		t.Fatalf("OnError got %v, want the SDK error once per otel.Handle call", got)
+	}
+
+	tel.Logger.Info("lost line")
+
+	if len(got) != 3 {
+		t.Errorf("OnError got %d errors, want a third: the write error of a log call made after the SDK errors", len(got))
+	}
+}
+
 func TestInitAutoDetectsServiceVersionWhenEmpty(t *testing.T) {
 	opts := baseOpts()
 	opts.ServiceVersion = "" // should fall back to ReadBuildInfo or "unknown"

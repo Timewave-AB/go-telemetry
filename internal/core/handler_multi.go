@@ -14,22 +14,32 @@ type multiHandler struct {
 	reporter *errorReporter // nil when Options.OnError is unset
 }
 
-// errorReporter hands each log call's write errors to Options.OnError,
-// which slog would otherwise discard. One reporter serves a bundle's logger
-// and every logger derived from it.
+// errorReporter is the one caller of Options.OnError. It serves the SDK's
+// error handler, and a bundle's logger with every logger derived from it.
 type errorReporter struct {
 	onError func(error)
-	busy    atomic.Bool
+	running atomic.Int32 // the onError calls in progress
 }
 
-// report calls onError on the logging goroutine. While one call runs, an
-// error from any other log call is dropped: that lets onError log through
-// its own bundle without recursing when that log call fails too.
-func (r *errorReporter) report(err error) {
-	if r == nil || err == nil || !r.busy.CompareAndSwap(false, true) {
+// sdkError hands onError an error from the OTel SDK.
+func (r *errorReporter) sdkError(err error) {
+	r.running.Add(1)
+	defer r.running.Add(-1)
+	r.onError(err)
+}
+
+// writeError hands onError a log call's write errors, which slog would
+// otherwise discard, on the logging goroutine. While any onError call runs,
+// the error is dropped instead: that lets onError log through its own
+// bundle without recursing when that log call fails too.
+func (r *errorReporter) writeError(err error) {
+	if r == nil || err == nil {
 		return
 	}
-	defer r.busy.Store(false)
+	defer r.running.Add(-1)
+	if r.running.Add(1) > 1 {
+		return
+	}
 	r.onError(err)
 }
 
@@ -53,7 +63,7 @@ func (m *multiHandler) Handle(ctx context.Context, r slog.Record) error {
 		}
 	}
 	joined := errors.Join(errs...)
-	m.reporter.report(joined)
+	m.reporter.writeError(joined)
 	return joined
 }
 

@@ -49,6 +49,46 @@ func TestInitRejectsUnknownTransport(t *testing.T) {
 	}
 }
 
+func TestInitRejectsEndpointWithScheme(t *testing.T) {
+	opts := baseOpts()
+	opts.OTLPEndpoint = "http://collector:4318"
+	_, err := Init(context.Background(), opts)
+	if err == nil {
+		t.Fatal("expected an error for an OTLPEndpoint with a scheme")
+	}
+	if !strings.Contains(err.Error(), "OTLPEndpoint") {
+		t.Errorf("error %q does not name OTLPEndpoint", err)
+	}
+}
+
+func TestStdoutWriteErrorReachesOnErrorWithoutOTLP(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	_ = r.Close()
+	_ = w.Close()
+	orig := os.Stdout
+	os.Stdout = w // every write to a closed file fails
+	defer func() { os.Stdout = orig }()
+
+	var got []error
+	opts := baseOpts()
+	opts.OnError = func(err error) { got = append(got, err) }
+	defer restoreDefaultOtelErrorHandler()
+	tel, err := Init(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	tel.Logger.Info("lost line")
+
+	if len(got) != 1 {
+		t.Fatalf("OnError got %d errors, want 1: %v", len(got), got)
+	}
+}
+
 func TestInitAutoDetectsServiceVersionWhenEmpty(t *testing.T) {
 	opts := baseOpts()
 	opts.ServiceVersion = "" // should fall back to ReadBuildInfo or "unknown"
@@ -243,17 +283,18 @@ func TestShutdownBoundedByTimeout(t *testing.T) {
 }
 
 func TestShutdownUsesCallerContextNotInternalTimeout(t *testing.T) {
-	// makeShutdown must respect the caller's ctx instead of imposing its
-	// own bound, so callers (k8s preStop, CLIs) can choose the budget.
-	slow := func(ctx context.Context) error {
+	// Shutdown must respect the caller's ctx instead of imposing its own
+	// bound, so callers (k8s preStop, CLIs) can choose the budget.
+	var started providers
+	started.add(stubProvider{shutdown: func(ctx context.Context) error {
 		select {
 		case <-time.After(10 * time.Second):
 			return nil
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-	}
-	sh := makeShutdown([]func(context.Context) error{slow})
+	}})
+	sh := started.shutdown
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	start := time.Now()
@@ -265,6 +306,29 @@ func TestShutdownUsesCallerContextNotInternalTimeout(t *testing.T) {
 		t.Error("expected ctx deadline error")
 	}
 }
+
+func TestShutdownRunsLastStartedFirstAndOnce(t *testing.T) {
+	var order []string
+	var started providers
+	for _, name := range []string{"logs", "traces", "metrics"} {
+		started.add(stubProvider{shutdown: func(context.Context) error {
+			order = append(order, name)
+			return nil
+		}})
+	}
+	_ = started.shutdown(context.Background())
+	_ = started.shutdown(context.Background())
+	if got := strings.Join(order, ","); got != "metrics,traces,logs" {
+		t.Errorf("shutdown order = %q, want metrics,traces,logs", got)
+	}
+}
+
+type stubProvider struct {
+	shutdown func(context.Context) error
+}
+
+func (stubProvider) ForceFlush(context.Context) error       { return nil }
+func (s stubProvider) Shutdown(ctx context.Context) error { return s.shutdown(ctx) }
 
 func TestFlushOnNoopProvidersReturnsNil(t *testing.T) {
 	opts := baseOpts()

@@ -1,7 +1,6 @@
 package core
 
 import (
-	"strings"
 	"time"
 
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -31,8 +30,7 @@ func (t Transport) String() string {
 	}
 }
 
-// Options configures Init. ServiceName is required. ServiceVersion is
-// required unless debug.ReadBuildInfo can supply one. OTLPEndpoint being
+// Options configures Init. Only ServiceName is required. OTLPEndpoint being
 // empty disables OTLP entirely — logs still print to stdout, traces and
 // metrics fall through to noop providers. A per-signal exporter override
 // (LogExporter/TraceExporter/MetricExporter) enables that signal even
@@ -57,14 +55,21 @@ type Options struct {
 	MetricExportInterval time.Duration
 
 	// OnError, if set, receives async errors from the OTel SDK (exporter
-	// failures, dropped batches) and from the multi-handler (per-handler
-	// write errors). When nil, errors are silently discarded.
+	// failures, dropped batches) and the write errors of each log output,
+	// stdout included. When nil, errors are silently discarded.
 	//
 	// Setting OnError causes Init to install otel.SetErrorHandler — the
-	// only OTel global Init ever touches, and only on opt-in.
+	// only OTel global Init ever touches, and only on opt-in. The SDK has
+	// one such handler per process, so the last Init that sets OnError
+	// receives the SDK errors of every bundle.
+	//
+	// A write error calls OnError on the goroutine that logged, before the
+	// log call returns. Don't log through the same bundle from OnError:
+	// while the output keeps failing, that recurses without end.
 	OnError func(error)
 
-	// OTLPEndpoint is the host[:port] of the collector. When the port is
+	// OTLPEndpoint is the host[:port] of the collector, without a scheme;
+	// an IPv6 host goes in brackets when it has a port. When the port is
 	// omitted, it defaults to 4317 for TransportGRPC and 4318 for
 	// TransportHTTP. Empty disables OTLP export.
 	OTLPEndpoint string
@@ -90,21 +95,4 @@ type Options struct {
 
 	// Transport selects the OTLP wire protocol. Defaults to gRPC.
 	Transport Transport
-}
-
-// resolveOTLPEndpoint appends the default port for the transport when the
-// endpoint has no explicit port. Empty input passes through unchanged.
-func resolveOTLPEndpoint(endpoint string, transport Transport) string {
-	if endpoint == "" {
-		return ""
-	}
-	if strings.LastIndex(endpoint, ":") > strings.LastIndex(endpoint, "]") {
-		return endpoint // already has a port
-	}
-	switch transport {
-	case TransportHTTP:
-		return endpoint + ":4318"
-	default:
-		return endpoint + ":4317"
-	}
 }

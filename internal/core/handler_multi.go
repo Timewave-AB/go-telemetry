@@ -9,7 +9,8 @@ import (
 // multiHandler fans a record out to all child handlers. Errors are joined,
 // never short-circuited: a failing OTLP exporter must not suppress stdout.
 // onError, when non-nil, receives the joined error each Handle call —
-// without it, slog discards the error from Handler.Handle.
+// without it, slog discards the error from Handler.Handle. It runs on the
+// logging goroutine, so Options.OnError's rule against logging from it holds.
 type multiHandler struct {
 	handlers []slog.Handler
 	onError  func(error)

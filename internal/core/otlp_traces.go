@@ -7,41 +7,30 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	traceapi "go.opentelemetry.io/otel/trace"
 )
 
-func newTracerProvider(ctx context.Context, opts Options, res *resource.Resource) (traceapi.TracerProvider, func(context.Context) error, func(context.Context) error, error) {
+func newTracerProvider(ctx context.Context, opts Options, res *resource.Resource) (*sdktrace.TracerProvider, error) {
 	exp, err := newTraceExporter(ctx, opts)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	tp := sdktrace.NewTracerProvider(
+	return sdktrace.NewTracerProvider(
+		// Ending a span never waits for the collector: the batcher queues
+		// the span and drops it when the queue is full.
 		sdktrace.WithBatcher(exp),
 		sdktrace.WithResource(res),
 		sdktrace.WithSampler(sampler(opts.TraceSampleRatio)),
-	)
-	return tp, tp.Shutdown, tp.ForceFlush, nil
+	), nil
 }
 
 func newTraceExporter(ctx context.Context, opts Options) (sdktrace.SpanExporter, error) {
 	if opts.TraceExporter != nil {
 		return opts.TraceExporter, nil
 	}
-	endpoint := resolveOTLPEndpoint(opts.OTLPEndpoint, opts.Transport)
-	switch opts.Transport {
-	case TransportHTTP:
-		o := []otlptracehttp.Option{otlptracehttp.WithEndpoint(endpoint)}
-		if !opts.OTLPSecure {
-			o = append(o, otlptracehttp.WithInsecure())
-		}
-		return otlptracehttp.New(ctx, o...)
-	default:
-		o := []otlptracegrpc.Option{otlptracegrpc.WithEndpoint(endpoint)}
-		if !opts.OTLPSecure {
-			o = append(o, otlptracegrpc.WithInsecure())
-		}
-		return otlptracegrpc.New(ctx, o...)
+	if opts.Transport == TransportHTTP {
+		return otlptracehttp.New(ctx, exporterOptions(opts, otlptracehttp.WithEndpoint, otlptracehttp.WithInsecure)...)
 	}
+	return otlptracegrpc.New(ctx, exporterOptions(opts, otlptracegrpc.WithEndpoint, otlptracegrpc.WithInsecure)...)
 }
 
 func sampler(ratio float64) sdktrace.Sampler {

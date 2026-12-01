@@ -1,3 +1,3 @@
-<!-- Titel: TW-XXXX - Kortfattad titel -->
+<!-- Title: one line saying what the change does. No ticket ID: this repo doesn't use Jira. -->
 
-<!-- Sammanfatta förändringen som skett i koden i den här rutan -->
+<!-- Summarise the change in the code in this box. -->

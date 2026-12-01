@@ -17,7 +17,6 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 5 | 0.1.0 |  |  | **Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.** | 2 | 2 | 1 | 3 | 3 | 5 by 9 | 28.1 |
 | 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 20.9 |
 | 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
 | 4 | 0.1.0 |  | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
@@ -29,16 +28,6 @@
 | 2 | 0.1.0 |  |  | **Name one spelling of the warning level in the README.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
 
 ## Details
-
-### 5. Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.
-
-Goal 5 says telemetry never takes a program down, but nothing tests it: it rests on SDK defaults (`sdklog.NewBatchProcessor`, `sdktrace.WithBatcher`, the periodic metric reader) and on the exporter constructors not dialling during Init. `multiHandler.Handle` calls the bridge on the caller's goroutine. The inherited architect needed 30-60 minutes and SDK source to answer "can this block?".
-
-Start a TCP listener in the test that accepts and never replies, on gRPC and on HTTP. Then check that Init returns at once, that 10,000 log calls and spans finish in well under a second, that stdout still gets every line, and that Shutdown returns by its context's deadline. Where a check fails, file the fix as a defect.
-
-Touches:
-
-- `internal/core/otlp_blocking_test.go`
 
 ### 3. Drop the Jira ticket ID from the pull request template, as AGENTS.md says.
 

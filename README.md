@@ -107,17 +107,26 @@ inner.Info("querying")  // tagged with the inner span
 ```
 
 The top-level `tel.Logger` is a separate `*Logger` type with no span
-binding. `Info`, `Warn` and the other plain methods emit with
+binding. `Debug`, `Verbose`, `Info`, `Warn` and `Error` emit with
 `context.Background()`: use them for process-wide messages (startup,
 shutdown, periodic stats) where there is no active span.
 
-Where the `ctx` you hold already carries a span, for example from
-`otelhttp`, pass it to `InfoContext`, `WarnContext`, `ErrorContext`,
-`VerboseContext` or `DebugContext`. The record correlates to that span, and
-you don't start a new one. Use a `SpanLogger` instead when the code starts
-its own span.
+Where the `ctx` you hold already carries a span, pass it to `DebugContext`,
+`VerboseContext`, `InfoContext`, `WarnContext` or `ErrorContext`. The record
+correlates to that span, and you don't start a new one. Use a `SpanLogger`
+instead when the code starts its own span.
+
+An `otelhttp` handler puts a span in the request's `ctx` only when it is
+given this package's tracer provider and propagator; `Init` doesn't set the
+OTel globals it would otherwise use (see "Reaching the underlying handles").
 
 ```go
+h := tel.OTel()
+handler := otelhttp.NewHandler(mux, "server",
+    otelhttp.WithTracerProvider(h.TracerProvider),
+    otelhttp.WithPropagators(h.Propagator))
+
+// Inside a handler on mux:
 tel.Logger.InfoContext(r.Context(), "request received", "path", r.URL.Path)
 ```
 

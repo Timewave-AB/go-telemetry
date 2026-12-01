@@ -1,7 +1,7 @@
 package core
 
 import (
-	"fmt"
+	"errors"
 	"net"
 	"strings"
 )
@@ -18,11 +18,12 @@ func exporterOptions[O any](opts Options, withEndpoint func(string) O, withInsec
 	return out
 }
 
-// validateOTLPEndpoint refuses a URL: the exporters take host[:port], and
-// would read "http://collector" as host "http" with a port.
+// validateOTLPEndpoint refuses a URL: resolveOTLPEndpoint would read
+// "http://collector" as host "http" with a port. The error leaves the value
+// out, since a URL may hold a password.
 func validateOTLPEndpoint(endpoint string) error {
 	if strings.Contains(endpoint, "://") {
-		return fmt.Errorf("telemetry: OTLPEndpoint must be host[:port] without a scheme, got %q", endpoint)
+		return errors.New("telemetry: OTLPEndpoint must be host[:port], without a scheme such as http://")
 	}
 	return nil
 }

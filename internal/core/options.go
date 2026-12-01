@@ -64,8 +64,8 @@ type Options struct {
 	// receives the SDK errors of every bundle.
 	//
 	// A write error calls OnError on the goroutine that logged, before the
-	// log call returns. Don't log through the same bundle from OnError:
-	// while the output keeps failing, that recurses without end.
+	// log call returns. OnError may log through the same bundle: while one
+	// OnError call runs, the write errors of other log calls are dropped.
 	OnError func(error)
 
 	// OTLPEndpoint is the host[:port] of the collector, without a scheme;

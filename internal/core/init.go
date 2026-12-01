@@ -112,15 +112,19 @@ func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resou
 }
 
 // buildSlog returns the logger behind every log call. Stdout is the first
-// output, so its line is written before the OTLP output sees the record,
-// and it is the only one unless logsOn. onError, if non-nil, receives each
-// output's write errors, which slog itself discards.
+// output, so its line is written before the OTLP output sees the record.
+// The OTLP output is added only when logsOn. onError, if non-nil, receives
+// each output's write errors.
 func buildSlog(serviceName string, level slog.Level, lp logsapi.LoggerProvider, logsOn bool, onError func(error)) *slog.Logger {
 	outputs := []slog.Handler{newTextHandler(level, os.Stdout)}
 	if logsOn {
 		outputs = append(outputs, otelslog.NewHandler(serviceName, otelslog.WithLoggerProvider(lp)))
 	}
-	return slog.New(&multiHandler{handlers: outputs, onError: onError})
+	var reporter *errorReporter
+	if onError != nil {
+		reporter = &errorReporter{onError: onError}
+	}
+	return slog.New(&multiHandler{handlers: outputs, reporter: reporter})
 }
 
 // resolveServiceVersion prefers the explicit value; falls back to

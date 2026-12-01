@@ -6,6 +6,32 @@ bundle of handles.
 
 Built and maintained by [Timewave](https://timewave.se).
 
+## Goals
+
+1. **Achieve:** Be the obvious choice for anyone who needs a logger in Go, without breaking any goal below.
+   - Signal: projects that pick this package for their logging rise.
+   - Counter-signal: options and public API grow faster than the projects that use them.
+   - Why: a package that wins users by adding every option gets harder to choose, not easier.
+2. **Achieve:** Keep up with OpenTelemetry Go without breaking callers.
+   - Signal: days from an upstream OpenTelemetry Go release to a tagged release here fall.
+   - Counter-signal: releases that make a caller change code rise.
+   - Why: keeping up helps only while upgrading stays a version bump for callers.
+3. **Achieve:** A developer or an agent adopts the package, or upgrades it, by reading this README alone.
+   - Signal: questions about using the package that this README doesn't answer fall.
+   - Counter-signal: the README grows faster than the public API.
+   - Why: a README that answers everything by growing without limit stops being read.
+4. **Maintain:** One `Init` call sets up logs, traces and metrics, and a program needs no other OpenTelemetry wiring for normal use.
+5. **Maintain:** Telemetry never takes a program down: a collector that is slow, down or refusing data doesn't crash, block or slow the program, and stdout logs always print.
+6. **Maintain:** Every program that uses the package writes the same fixed stdout log format.
+7. **Maintain:** Never touch the process's OpenTelemetry globals unless the caller asks.
+
+## Audience
+
+Developers and agents writing Go programs that log to the console, to an
+OTLP collector, or both. They rely on the API and behaviour this README
+describes, on the fixed stdout format, and on semver: a change that breaks
+a caller ships only in a major release, or in a minor one before 1.0.0.
+
 ## Install
 
 ```sh

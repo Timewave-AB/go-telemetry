@@ -17,11 +17,10 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 0.1.0 |  | defect | **Make concurrent logging race-free, so stdout lines never interleave or take another goroutine's group prefix.** | 1 | 1 | 2 | 2 | 2 | 6 by 4 | 34.9 |
 | 5 | 0.1.0 |  |  | **Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.** | 2 | 2 | 1 | 3 | 3 | 5 by 9 | 28.1 |
 | 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 20.9 |
 | 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
-| 4 | 0.1.0 | 1 | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
+| 4 | 0.1.0 |  | owner | **Reach the comprehension floor: give internal/core one owner per decision, so each piece changes without holding the rest.** | 3 | 2 | 2 | 5 | 6 | code health by 7 | 10.2 |
 | 12 | 0.1.0 | 4 |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 11 | 0.1.0 |  |  | **Add context-taking log methods to Logger, so a record logged with a request's context correlates to the span in it.** | 1 | 1 | 1 | 1 | 2 | 1 by 5 | 10.6 |
@@ -30,18 +29,6 @@
 | 2 | 0.1.0 |  |  | **Name one spelling of the warning level in the README.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
 
 ## Details
-
-### 1. Make concurrent logging race-free, so stdout lines never interleave or take another goroutine's group prefix.
-
-`buildSlog` builds the root `textHandler` with a nil mutex, and `textHandler.lock` creates one lazily without synchronisation: two goroutines logging at once on the root logger, or cloning it, race on `h.mu` and can hold different mutexes, so their writes interleave. `appendAttr`'s `append(groups, a.Key)` can also write into spare capacity of `h.groups` that concurrent `Handle` calls share, once a handler has three or more groups, so one record can print another's group prefix. All four comprehension seats named the mutex as the hardest place (`internal/core/handler_text.go:98`, Locality).
-
-Create the mutex wherever a `textHandler` is built, so `lock` no longer mutates, and copy the group slice before appending in `appendAttr`. First write a test that logs from many goroutines, through the root logger and through a handler with three groups, and fails under `go test -race`.
-
-Touches:
-
-- `internal/core/handler_text.go`: lines 21-27, lines 61-63, lines 88-122
-- `internal/core/init.go`: lines 203-205 (small)
-- `internal/core/handler_text_test.go`
 
 ### 5. Prove that a collector that accepts connections and never answers doesn't block Init, a log call, a span or Shutdown past its deadline.
 

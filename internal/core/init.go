@@ -201,7 +201,7 @@ func (t *Telemetry) Shutdown(ctx context.Context) error {
 // non-nil, receives per-handler write failures observed by the multi
 // handler — slog itself discards them otherwise.
 func buildSlog(serviceName string, level slog.Level, lp logsapi.LoggerProvider, onError func(error)) *slog.Logger {
-	text := &textHandler{level: level, writer: os.Stdout}
+	text := newTextHandler(level, os.Stdout)
 	if _, isNoop := lp.(logsnoop.LoggerProvider); isNoop {
 		return slog.New(text)
 	}

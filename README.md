@@ -42,7 +42,7 @@ go get github.com/Timewave-AB/go-telemetry
 
 ### Bootstrap
 
-In `main`:
+With these imports, in `main`:
 
 ```go
 import (
@@ -67,8 +67,6 @@ defer tel.Shutdown(ctx)
 tel.Logger.Info("started", "workers", 4)
 ```
 
-Every Go block below except the `otelhttp` one is copied from an example in
-`example_test.go`, which the tests compile, so it matches the API.
 
 ### Spans, with a logger that auto-correlates
 
@@ -77,7 +75,7 @@ to the new span. The records that `log.Info(...)` calls through it send to
 the collector are tagged with the span's `trace_id` and `span_id` — no need
 to thread the context through every log call. Stdout lines carry no IDs. End the span via `log.Span().End()`.
 
-In a function that has `ctx` and `username`:
+In a function that has `ctx` and `username` and returns nothing:
 
 ```go
 ctx, log := tel.Tracer.Start(ctx, "login")
@@ -89,7 +87,7 @@ log.Info("user is trying to login")
 if err := authenticate(ctx, username); err != nil {
 	log.Span().RecordError(err)
 	log.Error("login failed", "err", err)
-	return
+	return // or `return err`, where the function returns an error
 }
 
 log.Info("login succeeded")

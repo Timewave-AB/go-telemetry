@@ -1,3 +1,12 @@
 # Changelog
 
 ## Unreleased
+- The built-in plain-text and JSON log formats now write `trace_id` and `span_id` on every record logged inside a span. Both formats also follow the `slog.Handler` contract for a zero record time, a group without a key and a `LogValuer` that returns a group.
+- Added `Options.LogHandlers`: a list of `slog.Handler`s that replaces the default stdout output. `telemetry.NewTextHandler(w)` and `telemetry.NewJSONHandler(w)` build the two built-in formats for any `io.Writer`, and any handler of your own works too. `Options.Level` gates every handler, and the OTLP log export stays on beside them.
+- `Init` returns an error for a `TraceSampleRatio` below 0 or above 1, or NaN, where it read such a value as 0 or 1. Both 0 and 1 always sample, and the README says what the values between them do.
+- Document in the README and on `Options.OnError` that `OnError` must be safe for concurrent calls, and that it must not end a span of a provider built with a simple span processor, which deadlocks.
+- `Init` returns an error for an `OTLPEndpoint` that holds a scheme such as `http://`, where it used to dial a wrong address. A bare IPv6 `OTLPEndpoint` gets brackets and the default port. Write errors on stdout reach `OnError` also when no signal is exported, and `OnError` may log through its own bundle.
+- Document the cost of one log call in the README, measured with the new benchmarks, beside plain `slog.TextHandler`.
+- Show the README's usage examples on pkg.go.dev as `Example` functions that the tests compile.
+- Add `DebugContext`, `VerboseContext`, `InfoContext`, `WarnContext` and `ErrorContext` to `Logger`, so a record logged with a request's context correlates to the span in it.
+- Fix a data race in the stdout log handler: lines from goroutines logging at once no longer interleave, and a record no longer prints another goroutine's group prefix.

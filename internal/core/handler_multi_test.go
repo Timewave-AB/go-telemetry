@@ -5,14 +5,15 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+	"time"
 )
 
 type recordingHandler struct {
-	level    slog.Level
-	enabled  bool
-	handled  []slog.Record
-	attrs    []slog.Attr
-	groups   []string
+	level     slog.Level
+	enabled   bool
+	handled   []slog.Record
+	attrs     []slog.Attr
+	groups    []string
 	handleErr error
 }
 
@@ -71,7 +72,7 @@ func TestMultiHandlerCollectsErrors(t *testing.T) {
 func TestMultiHandlerEnabledIfAny(t *testing.T) {
 	a := &recordingHandler{enabled: false, level: LevelError}
 	b := &recordingHandler{enabled: true, level: LevelDebug}
-	mh := &multiHandler{handlers: []slog.Handler{a, b}}
+	mh := &multiHandler{level: LevelDebug, handlers: []slog.Handler{a, b}}
 	if !mh.Enabled(context.Background(), LevelDebug) {
 		t.Error("expected enabled because B accepts debug")
 	}
@@ -97,5 +98,33 @@ func TestMultiHandlerWithGroupPropagates(t *testing.T) {
 	childA := child.handlers[0].(*recordingHandler)
 	if len(childA.groups) != 1 || childA.groups[0] != "req" {
 		t.Errorf("expected group propagated, got %v", childA.groups)
+	}
+}
+
+func TestMultiHandlerGatesEveryHandlerOnItsLevel(t *testing.T) {
+	a := &recordingHandler{enabled: true, level: LevelDebug}
+	mh := &multiHandler{level: LevelInfo, handlers: []slog.Handler{a}}
+	if mh.Enabled(context.Background(), LevelVerbose) {
+		t.Error("verbose is enabled below the multiHandler's level of info")
+	}
+	if !mh.Enabled(context.Background(), LevelInfo) {
+		t.Error("info is disabled at the multiHandler's level of info")
+	}
+	if !mh.WithGroup("g").WithAttrs([]slog.Attr{slog.Int("n", 1)}).Enabled(context.Background(), LevelInfo) ||
+		mh.WithGroup("g").WithAttrs([]slog.Attr{slog.Int("n", 1)}).Enabled(context.Background(), LevelVerbose) {
+		t.Error("a derived handler lost the level")
+	}
+}
+
+func TestMultiHandlerHandleDropsARecordBelowItsLevel(t *testing.T) {
+	a := &recordingHandler{enabled: true, level: LevelDebug}
+	mh := &multiHandler{level: LevelInfo, handlers: []slog.Handler{a}}
+	for _, lvl := range []slog.Level{LevelVerbose, LevelInfo} {
+		if err := mh.Handle(context.Background(), slog.NewRecord(time.Now(), lvl, "m", 0)); err != nil {
+			t.Fatalf("Handle: %v", err)
+		}
+	}
+	if len(a.handled) != 1 || a.handled[0].Level != LevelInfo {
+		t.Errorf("handler got %d records, want only the one at info", len(a.handled))
 	}
 }

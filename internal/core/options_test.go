@@ -27,6 +27,9 @@ func TestResolveOTLPEndpointAutofillsPort(t *testing.T) {
 		{"hostname with dots", "otel.svc.cluster.local", TransportGRPC, "otel.svc.cluster.local:4317"},
 		{"ipv4 no port", "10.0.0.1", TransportHTTP, "10.0.0.1:4318"},
 		{"ipv4 with port", "10.0.0.1:4318", TransportHTTP, "10.0.0.1:4318"},
+		{"bracketed ipv6 no port", "[::1]", TransportGRPC, "[::1]:4317"},
+		{"bracketed ipv6 with port", "[::1]:9000", TransportGRPC, "[::1]:9000"},
+		{"bare ipv6 gets brackets", "2001:db8::1", TransportHTTP, "[2001:db8::1]:4318"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

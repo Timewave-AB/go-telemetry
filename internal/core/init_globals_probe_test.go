@@ -13,11 +13,11 @@ import (
 )
 
 // Probes used by init_test.go to verify Init never touches OTel globals.
-func getDefaultTracerProvider() traceapi.TracerProvider     { return otel.GetTracerProvider() }
-func getDefaultMeterProvider() metricapi.MeterProvider      { return otel.GetMeterProvider() }
-func getDefaultPropagator() propagation.TextMapPropagator   { return otel.GetTextMapPropagator() }
-func getDefaultLoggerProvider() logsapi.LoggerProvider      { return logsglobal.GetLoggerProvider() }
-func otelHandle(err error) { otel.Handle(err) }
+func getDefaultTracerProvider() traceapi.TracerProvider   { return otel.GetTracerProvider() }
+func getDefaultMeterProvider() metricapi.MeterProvider    { return otel.GetMeterProvider() }
+func getDefaultPropagator() propagation.TextMapPropagator { return otel.GetTextMapPropagator() }
+func getDefaultLoggerProvider() logsapi.LoggerProvider    { return logsglobal.GetLoggerProvider() }
+func otelHandle(err error)                                { otel.Handle(err) }
 
 // installMarkerErrorHandler replaces the OTel error handler with one
 // that calls fn. Use restoreDefaultOtelErrorHandler in defer.

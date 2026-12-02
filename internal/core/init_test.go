@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -46,6 +48,155 @@ func TestInitRejectsUnknownTransport(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "Transport") {
 		t.Errorf("error should mention Transport, got %q", err.Error())
+	}
+}
+
+func TestInitRejectsTraceSampleRatioOutsideZeroToOne(t *testing.T) {
+	for _, ratio := range []float64{-0.1, 1.1, math.NaN()} {
+		t.Run(fmt.Sprint(ratio), func(t *testing.T) {
+			opts := baseOpts()
+			opts.TraceSampleRatio = ratio
+			_, err := Init(context.Background(), opts)
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if !strings.Contains(err.Error(), "TraceSampleRatio") {
+				t.Errorf("error %q does not name TraceSampleRatio", err)
+			}
+		})
+	}
+}
+
+func TestInitAcceptsTraceSampleRatioFromZeroToOne(t *testing.T) {
+	for _, ratio := range []float64{0, 0.5, 1} {
+		t.Run(fmt.Sprint(ratio), func(t *testing.T) {
+			opts := baseOpts()
+			opts.TraceSampleRatio = ratio
+			tel, err := Init(context.Background(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = tel.Shutdown(context.Background())
+		})
+	}
+}
+
+func TestInitRejectsEndpointWithScheme(t *testing.T) {
+	opts := baseOpts()
+	opts.OTLPEndpoint = "http://user:hunter2@collector:4318"
+	_, err := Init(context.Background(), opts)
+	if err == nil {
+		t.Fatal("expected an error for an OTLPEndpoint with a scheme")
+	}
+	if !strings.Contains(err.Error(), "OTLPEndpoint") {
+		t.Errorf("error %q does not name OTLPEndpoint", err)
+	}
+	if strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("error %q repeats the endpoint's password", err)
+	}
+}
+
+func TestStdoutWriteErrorReachesOnErrorWithoutOTLP(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	_ = r.Close()
+	_ = w.Close()
+	orig := os.Stdout
+	os.Stdout = w // every write to a closed file fails
+	defer func() { os.Stdout = orig }()
+
+	var got []error
+	opts := baseOpts()
+	opts.OnError = func(err error) { got = append(got, err) }
+	defer restoreDefaultOtelErrorHandler()
+	tel, err := Init(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	tel.Logger.Info("lost line")
+
+	if len(got) != 1 {
+		t.Fatalf("OnError got %d errors, want 1: %v", len(got), got)
+	}
+}
+
+func TestOnErrorMayLogThroughItsOwnBundle(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	_ = r.Close()
+	_ = w.Close()
+	orig := os.Stdout
+	os.Stdout = w // every write to a closed file fails
+	defer func() { os.Stdout = orig }()
+
+	var tel *Telemetry
+	calls := 0
+	opts := baseOpts()
+	opts.OnError = func(error) {
+		calls++
+		if calls > 3 {
+			t.Fatal("OnError re-entered through its own log call")
+		}
+		tel.Logger.Error("reporting a write error")
+	}
+	defer restoreDefaultOtelErrorHandler()
+	tel, err = Init(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	tel.Logger.Info("lost line")
+	tel.Logger.Info("second lost line")
+
+	if calls != 2 {
+		t.Errorf("OnError ran %d times, want once per failed log call: 2", calls)
+	}
+}
+
+func TestSDKErrorReachesOnErrorOnceWhenOnErrorLogs(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	_ = r.Close()
+	_ = w.Close()
+	orig := os.Stdout
+	os.Stdout = w // every write to a closed file fails
+	defer func() { os.Stdout = orig }()
+
+	var tel *Telemetry
+	var got []error
+	opts := baseOpts()
+	opts.OnError = func(err error) {
+		got = append(got, err)
+		tel.Logger.Error("reporting an error")
+	}
+	defer restoreDefaultOtelErrorHandler()
+	tel, err = Init(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	sdkErr := errors.New("export failed")
+	otelHandle(sdkErr)
+	otelHandle(sdkErr)
+
+	if len(got) != 2 || got[0] != sdkErr || got[1] != sdkErr {
+		t.Fatalf("OnError got %v, want the SDK error once per otel.Handle call", got)
+	}
+
+	tel.Logger.Info("lost line")
+
+	if len(got) != 3 {
+		t.Errorf("OnError got %d errors, want a third: the write error of a log call made after the SDK errors", len(got))
 	}
 }
 
@@ -243,17 +394,18 @@ func TestShutdownBoundedByTimeout(t *testing.T) {
 }
 
 func TestShutdownUsesCallerContextNotInternalTimeout(t *testing.T) {
-	// makeShutdown must respect the caller's ctx instead of imposing its
-	// own bound, so callers (k8s preStop, CLIs) can choose the budget.
-	slow := func(ctx context.Context) error {
+	// Shutdown must respect the caller's ctx instead of imposing its own
+	// bound, so callers (k8s preStop, CLIs) can choose the budget.
+	var started providers
+	started.add(stubProvider{shutdown: func(ctx context.Context) error {
 		select {
 		case <-time.After(10 * time.Second):
 			return nil
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-	}
-	sh := makeShutdown([]func(context.Context) error{slow})
+	}})
+	sh := started.shutdown
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	start := time.Now()
@@ -265,6 +417,29 @@ func TestShutdownUsesCallerContextNotInternalTimeout(t *testing.T) {
 		t.Error("expected ctx deadline error")
 	}
 }
+
+func TestShutdownRunsLastStartedFirstAndOnce(t *testing.T) {
+	var order []string
+	var started providers
+	for _, name := range []string{"logs", "traces", "metrics"} {
+		started.add(stubProvider{shutdown: func(context.Context) error {
+			order = append(order, name)
+			return nil
+		}})
+	}
+	_ = started.shutdown(context.Background())
+	_ = started.shutdown(context.Background())
+	if got := strings.Join(order, ","); got != "metrics,traces,logs" {
+		t.Errorf("shutdown order = %q, want metrics,traces,logs", got)
+	}
+}
+
+type stubProvider struct {
+	shutdown func(context.Context) error
+}
+
+func (stubProvider) ForceFlush(context.Context) error     { return nil }
+func (s stubProvider) Shutdown(ctx context.Context) error { return s.shutdown(ctx) }
 
 func TestFlushOnNoopProvidersReturnsNil(t *testing.T) {
 	opts := baseOpts()

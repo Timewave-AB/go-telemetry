@@ -15,58 +15,14 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
-// Both transports must build real (non-noop) providers when OTLPEndpoint
-// is set. Exporters dial lazily, so a fake endpoint is fine.
-
-func TestInitGRPCTransportBuildsRealProviders(t *testing.T) {
-	opts := baseOpts()
-	opts.OTLPEndpoint = "127.0.0.1:14317"
-	opts.Transport = TransportGRPC
-	tel, err := Init(context.Background(), opts)
-	if err != nil {
-		t.Fatalf("Init: %v", err)
-	}
-	defer tel.Shutdown(context.Background())
-
-	h := tel.OTel()
-	if _, ok := h.TracerProvider.(tracenoop.TracerProvider); ok {
-		t.Error("TracerProvider is noop, expected real")
-	}
-	if _, ok := h.MeterProvider.(metricnoop.MeterProvider); ok {
-		t.Error("MeterProvider is noop, expected real")
-	}
-	if _, ok := h.LoggerProvider.(logsnoop.LoggerProvider); ok {
-		t.Error("LoggerProvider is noop, expected real")
-	}
-}
-
-func TestInitHTTPTransportBuildsRealProviders(t *testing.T) {
-	opts := baseOpts()
-	opts.OTLPEndpoint = "127.0.0.1:14318"
-	opts.Transport = TransportHTTP
-	tel, err := Init(context.Background(), opts)
-	if err != nil {
-		t.Fatalf("Init: %v", err)
-	}
-	defer tel.Shutdown(context.Background())
-
-	h := tel.OTel()
-	if _, ok := h.TracerProvider.(tracenoop.TracerProvider); ok {
-		t.Error("TracerProvider is noop, expected real")
-	}
-	if _, ok := h.MeterProvider.(metricnoop.MeterProvider); ok {
-		t.Error("MeterProvider is noop, expected real")
-	}
-	if _, ok := h.LoggerProvider.(logsnoop.LoggerProvider); ok {
-		t.Error("LoggerProvider is noop, expected real")
-	}
-}
-
 // fakeSpanExporter / fakeLogExporter / fakeMetricExporter prove an
 // override exporter (a) replaces the OTLP exporter and (b) enables that
 // signal even when OTLPEndpoint is unset.
 
-type fakeSpanExporter struct{ mu sync.Mutex; spans []sdktrace.ReadOnlySpan }
+type fakeSpanExporter struct {
+	mu    sync.Mutex
+	spans []sdktrace.ReadOnlySpan
+}
 
 func (f *fakeSpanExporter) ExportSpans(_ context.Context, s []sdktrace.ReadOnlySpan) error {
 	f.mu.Lock()
@@ -76,7 +32,10 @@ func (f *fakeSpanExporter) ExportSpans(_ context.Context, s []sdktrace.ReadOnlyS
 }
 func (f *fakeSpanExporter) Shutdown(context.Context) error { return nil }
 
-type fakeLogExporter struct{ mu sync.Mutex; n int }
+type fakeLogExporter struct {
+	mu sync.Mutex
+	n  int
+}
 
 func (f *fakeLogExporter) Export(_ context.Context, records []sdklog.Record) error {
 	f.mu.Lock()

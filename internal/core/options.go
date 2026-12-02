@@ -1,7 +1,7 @@
 package core
 
 import (
-	"strings"
+	"log/slog"
 	"time"
 
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -31,9 +31,8 @@ func (t Transport) String() string {
 	}
 }
 
-// Options configures Init. ServiceName is required. ServiceVersion is
-// required unless debug.ReadBuildInfo can supply one. OTLPEndpoint being
-// empty disables OTLP entirely — logs still print to stdout, traces and
+// Options configures Init. Only ServiceName is required. OTLPEndpoint being
+// empty disables OTLP entirely — logs still reach LogHandlers, traces and
 // metrics fall through to noop providers. A per-signal exporter override
 // (LogExporter/TraceExporter/MetricExporter) enables that signal even
 // when OTLPEndpoint is empty.
@@ -48,6 +47,14 @@ type Options struct {
 	// Transport / OTLPSecure are ignored for logs.
 	LogExporter sdklog.Exporter
 
+	// LogHandlers are the outputs every log call writes to, in order,
+	// beside the OTLP export. Empty means one: NewTextHandler(os.Stdout).
+	// Use NewTextHandler or NewJSONHandler for a built-in format, or any
+	// slog.Handler of your own. A record below Level reaches no handler; at
+	// or above it, a handler's own Enabled still decides. One handler
+	// failing doesn't stop the others, and its error reaches OnError.
+	LogHandlers []slog.Handler
+
 	// MetricExporter overrides the OTLP metric exporter. Same semantics
 	// as LogExporter.
 	MetricExporter sdkmetric.Exporter
@@ -57,14 +64,28 @@ type Options struct {
 	MetricExportInterval time.Duration
 
 	// OnError, if set, receives async errors from the OTel SDK (exporter
-	// failures, dropped batches) and from the multi-handler (per-handler
-	// write errors). When nil, errors are silently discarded.
+	// failures, dropped batches) and the write errors of each log output,
+	// LogHandlers included. When nil, errors are silently discarded.
 	//
 	// Setting OnError causes Init to install otel.SetErrorHandler — the
-	// only OTel global Init ever touches, and only on opt-in.
+	// only OTel global Init ever touches, and only on opt-in. The SDK has
+	// one such handler per process, so the last Init that sets OnError
+	// receives the SDK errors of every bundle.
+	//
+	// OnError must be safe for concurrent calls: a write error calls it on
+	// the goroutine that logged, before the log call returns, and an SDK
+	// error calls it on the goroutine that raised it, usually the SDK's own.
+	//
+	// OnError may log through the same bundle: while any OnError call runs,
+	// the write errors of other log calls are dropped. SDK errors never are,
+	// so OnError must not end a span of a provider you built with a simple
+	// span processor (sdktrace.WithSyncer): when its export fails, OnError
+	// runs on the goroutine that ended the span, while the processor holds
+	// its export lock, so ending another span of it there deadlocks.
 	OnError func(error)
 
-	// OTLPEndpoint is the host[:port] of the collector. When the port is
+	// OTLPEndpoint is the host[:port] of the collector, without a scheme;
+	// an IPv6 host goes in brackets when it has a port. When the port is
 	// omitted, it defaults to 4317 for TransportGRPC and 4318 for
 	// TransportHTTP. Empty disables OTLP export.
 	OTLPEndpoint string
@@ -84,27 +105,11 @@ type Options struct {
 	// LogExporter.
 	TraceExporter sdktrace.SpanExporter
 
-	// TraceSampleRatio: 0 means ParentBased(AlwaysOn). A value in (0,1]
-	// switches to ParentBased(TraceIDRatioBased(ratio)).
+	// TraceSampleRatio: 0 and 1 mean ParentBased(AlwaysOn). A value between
+	// them means ParentBased(TraceIDRatioBased(ratio)). Init returns an
+	// error for any other value.
 	TraceSampleRatio float64
 
 	// Transport selects the OTLP wire protocol. Defaults to gRPC.
 	Transport Transport
-}
-
-// resolveOTLPEndpoint appends the default port for the transport when the
-// endpoint has no explicit port. Empty input passes through unchanged.
-func resolveOTLPEndpoint(endpoint string, transport Transport) string {
-	if endpoint == "" {
-		return ""
-	}
-	if strings.LastIndex(endpoint, ":") > strings.LastIndex(endpoint, "]") {
-		return endpoint // already has a port
-	}
-	switch transport {
-	case TransportHTTP:
-		return endpoint + ":4318"
-	default:
-		return endpoint + ":4317"
-	}
 }

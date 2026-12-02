@@ -312,8 +312,7 @@ Five levels in slog's "higher value = more important" ordering:
 | `verbose` | -2         |
 | `debug`   | -4         |
 
-`Level` also accepts `warning` for `warn`. Empty `Level` defaults to `info`
-silently; an unknown value emits one stderr warning and falls back to `info`.
+Empty `Level` defaults to `info` silently; an unknown value emits one stderr warning and falls back to `info`.
 
 ## No OTel globals
 

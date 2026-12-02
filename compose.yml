@@ -1,7 +1,6 @@
 services:
   test:
     build: .
-    # Fails, naming the files, when gofmt would change one.
     command:
       - sh
       - -c

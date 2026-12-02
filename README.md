@@ -325,10 +325,9 @@ Everything runs in Docker — no local Go toolchain needed.
 ```
 
 This builds a `golang:1.27-alpine` image, mounts the working tree into
-it, and runs `gofmt -l .`, which fails on an unformatted file, then
-`go vet ./...` and `go test -race ./...`. The module
-cache and build cache live in a named volume (`go-cache`), so subsequent
-runs are fast.
+it, and fails, naming each file, if `gofmt -l .` lists one. Otherwise it
+runs `go vet ./...` and `go test -race ./...`. The module cache and build
+cache live in a named volume (`go-cache`), so subsequent runs are fast.
 
 The image also holds [Gremlins](https://gremlins.dev) and `git`,
 which the maintainers use to mutation-test a branch's changed lines.

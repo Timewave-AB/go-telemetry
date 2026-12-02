@@ -7,7 +7,19 @@
         {
             "description": "Merge all minor and patch versions on non 0.x dependencies",
             "matchUpdateTypes": ["minor", "patch"],
-            "matchCurrentVersion": "!/^0/",
+            "matchCurrentVersion": "!/^v?0\\./",
+            "automerge": true
+        },
+        {
+            "description": "Update every OpenTelemetry Go module together, majors included, since a partial update can break the build",
+            "matchPackageNames": ["go.opentelemetry.io/**"],
+            "groupName": "OpenTelemetry Go",
+            "separateMajorMinor": false
+        },
+        {
+            "description": "Merge an OpenTelemetry Go pull request once the tests pass, 0.x modules included. A pull request with a major update waits for a person",
+            "matchPackageNames": ["go.opentelemetry.io/**"],
+            "matchUpdateTypes": ["minor", "patch"],
             "automerge": true
         }
     ]

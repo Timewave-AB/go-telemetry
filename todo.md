@@ -6,7 +6,7 @@
 
 `Bar = 1`
 
-`Next ID = 17`
+`Next ID = 19`
 
 ## Renamed
 
@@ -17,12 +17,36 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 18 | 0.1.0 |  | question | **Reword goal 5 and the Audience so they hold when `LogHandlers` replaces stdout.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
+| 17 | 0.1.0 |  | security | **Escape attribute keys and group names in the plain-text log format, so a key can't forge a field or a line.** | 2 | 1 | 3 | 4 | 3 | 1 by 3 | 4.8 |
 | 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
-| 12 | 0.1.0 |  |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
-| 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 5.2 |
 
 ## Details
+
+### 18. Reword goal 5 and the Audience so they hold when `LogHandlers` replaces stdout.
+
+Items 12 and 10 let a program replace the stdout default with its own list of log handlers (`Options.LogHandlers`). Goal 6 already allows that: "A program that configures no output writes the plain-text format to stdout". Goal 5 still says "stdout logs always print", and the Audience says callers rely "on the fixed stdout format". Both now hold only for a program that sets no `LogHandlers`. A goal is the human's to change. Proposed wording, for the human to accept or replace: in goal 5, "and every configured log output still gets each record" in place of "and stdout logs always print"; in the Audience, "on the fixed built-in log formats" in place of "on the fixed stdout format".
+
+Touches:
+- `README.md`: `## Goals` (small), `## Audience` (small)
+
+### 17. Escape attribute keys and group names in the plain-text log format, so a key can't forge a field or a line.
+
+The plain-text format writes attribute keys and group names as they are: `renderText` in `internal/core/handler_text.go` calls `b.WriteString(a.key)`. Values are quoted, keys aren't. A key or a `WithGroup` name that holds a newline, a space or `=` therefore forges a second field or a second log line: `slog.String("x\n2026-01-01 00:00:00 [ERROR] msg", "v")` starts a fake ERROR line.
+
+The exposure is log injection, on the path from any caller that builds a key or a group name from untrusted input, such as a request header's name, to stdout or whatever `io.Writer` `NewTextHandler` got. The JSON format escapes keys already. The security pass of the chunk for items 12 and 10 found it, in code already on main.
+
+Choose how a key is written when it holds a character outside a safe set, for example quoted like a value, and document it under the README's "Log format". This changes what a program writes only for such keys.
+
+The comprehension seats found `appendAttr` in the same file hard to read (`internal/core/handler_text.go:104`). Where the change touches it, make it easier to read.
+
+Scores: L 2, a small change in one component on the quoting the values already use. E 1, since a test on the rendered line fails on a defect. I 3, since every program that uses the plain-text format, the default, writes through this code.
+
+Touches:
+- `internal/core/handler_text.go`: `renderText`
+- `internal/core/handler_text_test.go`
+- `README.md`: `## Log format` (small)
 
 ### 7. Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.
 
@@ -31,33 +55,6 @@
 Touches:
 
 - `renovate.json`
-
-### 12. Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.
-
-Today `buildSlog` always writes plain text to `os.Stdout`, beside the OTLP leg. Instead, `Options` takes a list of writers. Each writer pairs a destination with a format: the built-in plain-text writer, a new built-in JSON writer, or a writer the caller implements, for example a `slog.Handler` or a small interface the package defines. With no writers set, the package writes plain text to stdout as today (goal 6). Every writer sits behind the same `Level` gate and the fan-out rules of `multiHandler`: one writer failing doesn't stop the others, and its error reaches `OnError`.
-
-Settle the API's spelling with a bench of Go developers, as `CLAUDE.md` asks for a new config key. Document the built-in JSON format as fixed, like the text one. Rewrite the README's "Log format" section, which today says the format is fixed by design, and the Configuration table. Item 4 goes first, because it reworks `buildSlog`, where the writers are wired. Item 10 then puts the trace IDs into every built-in format.
-
-Touches:
-
-- `internal/core/options.go`: lines 40-95
-- `internal/core/init.go`: lines 203-212
-- `internal/core/writers.go`
-- `internal/core/handler_json.go`
-- `internal/core/writers_test.go`
-- `telemetry.go`
-- `README.md`: `### Configuration`, `## Log format`
-
-### 10. Write trace_id and span_id in every built-in format for each record logged inside a span.
-
-Today stdout lines carry no trace IDs, because `textHandler.Handle` ignores its context. Only the OTLP leg correlates, so someone reading `kubectl logs` can't jump from a line to its trace. Three comprehension seats expected the IDs to be there, as the README's "Spans, with a logger that auto-correlates" section promises. In each built-in writer from item 12, plain text and JSON, take the span context from the record's context. When the span is valid, write `trace_id` and `span_id`: in plain text, in sorted place among the attributes. This changes what every program writes, which goal 6 allows for all programs alike, so it ships in a minor release. Make the README's Spans and "Log format" sections say which formats carry the IDs.
-
-Touches:
-
-- `internal/core/handler_text.go`: lines 38-64
-- `internal/core/handler_json.go`
-- `internal/core/handler_text_test.go`
-- `README.md`: `### Spans, with a logger that auto-correlates` (small), `## Log format` (small)
 
 ### 3. Drop the Jira ticket ID from the pull request template, as AGENTS.md says.
 

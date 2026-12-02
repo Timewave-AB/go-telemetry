@@ -18,7 +18,6 @@
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 18 | 0.1.0 |  | question | **Reword goal 5 and the Audience so they hold when `LogHandlers` replaces stdout.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
-| 17 | 0.1.0 |  | security | **Escape attribute keys and group names in the plain-text log format, so a key can't forge a field or a line.** | 2 | 1 | 3 | 4 | 3 | 1 by 3 | 4.8 |
 
 ## Details
 
@@ -28,20 +27,3 @@ Items 12 and 10 let a program replace the stdout default with its own list of lo
 
 Touches:
 - `README.md`: `## Goals` (small), `## Audience` (small)
-
-### 17. Escape attribute keys and group names in the plain-text log format, so a key can't forge a field or a line.
-
-The plain-text format writes attribute keys and group names as they are: `renderText` in `internal/core/handler_text.go` calls `b.WriteString(a.key)`. Values are quoted, keys aren't. A key or a `WithGroup` name that holds a newline, a space or `=` therefore forges a second field or a second log line: `slog.String("x\n2026-01-01 00:00:00 [ERROR] msg", "v")` starts a fake ERROR line.
-
-The exposure is log injection, on the path from any caller that builds a key or a group name from untrusted input, such as a request header's name, to stdout or whatever `io.Writer` `NewTextHandler` got. The JSON format escapes keys already. The security pass of the chunk for items 12 and 10 found it, in code already on main.
-
-Choose how a key is written when it holds a character outside a safe set, for example quoted like a value, and document it under the README's "Log format". This changes what a program writes only for such keys.
-
-The comprehension seats found `appendAttr` in the same file hard to read (`internal/core/handler_text.go:104`). Where the change touches it, make it easier to read.
-
-Scores: L 2, a small change in one component on the quoting the values already use. E 1, since a test on the rendered line fails on a defect. I 3, since every program that uses the plain-text format, the default, writes through this code.
-
-Touches:
-- `internal/core/handler_text.go`: `renderText`
-- `internal/core/handler_text_test.go`
-- `README.md`: `## Log format` (small)

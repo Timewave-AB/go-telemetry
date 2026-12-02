@@ -22,7 +22,6 @@
 | 12 | 0.1.0 |  |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 14 | 0.1.0 |  |  | **Return an error from Init for a TraceSampleRatio below 0 or above 1, and give `sampler` one always-sample branch.** | 1 | 1 | 2 | 2 | 2 | code health by 2, 3 by 2 | 8.3 |
-| 13 | 0.1.0 |  |  | **Install Gremlins v0.7.0 in the test image, so `mutate-changes` mutation-tests Go changes without a throwaway image.** | 3 | 1 | 1 | 3 | 2 | code health by 3 | 6.5 |
 | 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 5.2 |
 | 16 | 0.1.0 |  |  | **Format every Go file with gofmt, and fail `./run-tests.sh` on a file gofmt would change.** | 2 | 1 | 1 | 2 | 2 | code health by 2 | 4.4 |
 
@@ -96,21 +95,6 @@ Touches:
 - `internal/core/options.go`: `Options` (small)
 - `internal/core/init_test.go`
 - `README.md`: `### Configuration` (small)
-
-### 13. Install Gremlins v0.7.0 in the test image, so `mutate-changes` mutation-tests Go changes without a throwaway image.
-
-Today the repo has no mutation tool. A chunk that needs one builds a throwaway image from `go install ...@latest`, which takes about a minute each time and can't be pinned. Instead, the test image holds Gremlins v0.7.0, installed in the Dockerfile with `go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0`. The image also gets `git`, which Gremlins' `--diff` mode reads. The `test` service gets `mem_limit` and `memswap_limit`, since a mutation run needs more memory than `go test`. The service's `command` stays as it is: `mutate-changes --prefix` passes its own command to the container.
-
-`AGENTS.md` records the one command that runs it, `~/.claude/bin/run-heavy ~/.claude/bin/mutate-changes --prefix '<docker compose run line>'`, with the line `mutate-changes --help` gives for a Go project. Check it on a real diff: it should print the mutants on the changed lines, or say it found none. Gremlins finds no mutants on a change made only of struct literals, lock calls and `append` copies, as in item 1, so the check uses a change with a comparison or a branch.
-
-Renovate doesn't track a version inside a `go install` line, so a later item may add a regex manager if the pin goes stale.
-
-Touches:
-
-- `Dockerfile`
-- `compose.yml`: `services.test` (small)
-- `AGENTS.md`: `# Working rules for go-telemetry` (small)
-- `README.md`: `## Development & testing` (small)
 
 ### 3. Drop the Jira ticket ID from the pull request template, as AGENTS.md says.
 

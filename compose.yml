@@ -2,6 +2,9 @@ services:
   test:
     build: .
     command: sh -c "go vet ./... && go test -race ./..."
+    # The cap fits a mutation run, which needs more memory than go test.
+    mem_limit: 4g
+    memswap_limit: 4g
     volumes:
       - .:/src
       - go-cache:/go-cache

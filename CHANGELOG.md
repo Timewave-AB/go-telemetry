@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The built-in plain-text and JSON log formats now write `trace_id` and `span_id` on every record logged inside a span. Both formats also follow the `slog.Handler` contract for a zero record time, a group without a key and a `LogValuer` that returns a group.
 - Added `Options.LogHandlers`: a list of `slog.Handler`s that replaces the default stdout output. `telemetry.NewTextHandler(w)` and `telemetry.NewJSONHandler(w)` build the two built-in formats for any `io.Writer`, and any handler of your own works too. `Options.Level` gates every handler, and the OTLP log export stays on beside them.
 - `Init` returns an error for a `TraceSampleRatio` below 0 or above 1, or NaN, where it read such a value as 0 or 1. Both 0 and 1 always sample, and the README says what the values between them do.
 - Document in the README and on `Options.OnError` that `OnError` must be safe for concurrent calls, and that it must not end a span of a provider built with a simple span processor, which deadlocks.

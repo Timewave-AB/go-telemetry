@@ -83,7 +83,9 @@ Touches:
 
 Today `sampler` reads a ratio above 1 as 1 and a negative ratio as 0, and nothing documents either. Its `<= 0` and `>= 1` branches return the same sampler. The README and the `Options` comment say `(0,1]` switches to ratio-based sampling, yet 1 always samples. Three of the four comprehension seats named `sampler` as a hard place at PR #32.
 
-`validate` in `init.go` returns an error for a ratio below 0 or above 1, as it does for an `OTLPEndpoint` with a scheme: a ratio outside the range is a caller's mistake, and reading it as another value hides the mistake. `sampler` then has one branch for 0 and 1, which always sample, and one for the ratios between them. The README's Configuration table and the `Options` comment say what 0, 1 and the values between them do, and that Init rejects the rest.
+`validate` in `init.go` returns an error for a ratio below 0 or above 1, as it does for an `OTLPEndpoint` with a scheme. `sampler` then has one branch for 0 and 1, which always sample, and one for the ratios between them. The README's Configuration table and the `Options` comment say what 0, 1 and the values between them do, and that Init rejects the rest.
+
+Choice: reject the ratio, rather than keep the clamp and document it. A ratio outside the range is a caller's mistake, such as 10 written for 10%, and the clamp turns it into sampling every trace without a word. It makes a config that works today fail at Init, which is cheapest now: the package is at 0.x and no project uses it yet. It adds no option, and one rule to the README in place of two clamps to explain.
 
 Write the tests first, in `init_test.go`: Init returns an error for -0.1 and for 1.1, and accepts 0, 0.5 and 1.
 

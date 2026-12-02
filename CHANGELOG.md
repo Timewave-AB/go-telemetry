@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added `Options.LogHandlers`: a list of `slog.Handler`s that replaces the default stdout output. `telemetry.NewTextHandler(w)` and `telemetry.NewJSONHandler(w)` build the two built-in formats for any `io.Writer`, and any handler of your own works too. `Options.Level` gates every handler, and the OTLP log export stays on beside them.
 - `Init` returns an error for a `TraceSampleRatio` below 0 or above 1, or NaN, where it read such a value as 0 or 1. Both 0 and 1 always sample, and the README says what the values between them do.
 - Document in the README and on `Options.OnError` that `OnError` must be safe for concurrent calls, and that it must not end a span of a provider built with a simple span processor, which deadlocks.
 - `Init` returns an error for an `OTLPEndpoint` that holds a scheme such as `http://`, where it used to dial a wrong address. A bare IPv6 `OTLPEndpoint` gets brackets and the default port. Write errors on stdout reach `OnError` also when no signal is exported, and `OnError` may log through its own bundle.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -46,6 +47,32 @@ func TestInitRejectsUnknownTransport(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "Transport") {
 		t.Errorf("error should mention Transport, got %q", err.Error())
+	}
+}
+
+func TestInitRejectsTraceSampleRatioOutsideZeroToOne(t *testing.T) {
+	for _, ratio := range []float64{-0.1, 1.1, math.NaN()} {
+		opts := baseOpts()
+		opts.TraceSampleRatio = ratio
+		_, err := Init(context.Background(), opts)
+		if err == nil {
+			t.Fatalf("expected an error for TraceSampleRatio %v", ratio)
+		}
+		if !strings.Contains(err.Error(), "TraceSampleRatio") {
+			t.Errorf("error %q does not name TraceSampleRatio", err)
+		}
+	}
+}
+
+func TestInitAcceptsTraceSampleRatioFromZeroToOne(t *testing.T) {
+	for _, ratio := range []float64{0, 0.5, 1} {
+		opts := baseOpts()
+		opts.TraceSampleRatio = ratio
+		tel, err := Init(context.Background(), opts)
+		if err != nil {
+			t.Fatalf("TraceSampleRatio %v: %v", ratio, err)
+		}
+		_ = tel.Shutdown(context.Background())
 	}
 }
 

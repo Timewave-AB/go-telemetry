@@ -89,8 +89,9 @@ type Options struct {
 	// LogExporter.
 	TraceExporter sdktrace.SpanExporter
 
-	// TraceSampleRatio: 0 means ParentBased(AlwaysOn). A value in (0,1]
-	// switches to ParentBased(TraceIDRatioBased(ratio)).
+	// TraceSampleRatio: 0 and 1 mean ParentBased(AlwaysOn). A value between
+	// them means ParentBased(TraceIDRatioBased(ratio)). Init returns an
+	// error for a value below 0 or above 1.
 	TraceSampleRatio float64
 
 	// Transport selects the OTLP wire protocol. Defaults to gRPC.

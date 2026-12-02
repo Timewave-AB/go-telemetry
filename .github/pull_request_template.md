@@ -1,3 +1,3 @@
-<!-- Titel: TW-XXXX - Kortfattad titel -->
+<!-- Title: one line saying what the change does, with no ticket ID. -->
 
-<!-- Sammanfatta förändringen som skett i koden i den här rutan -->
+<!-- Summarise the change. -->

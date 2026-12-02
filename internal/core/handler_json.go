@@ -25,9 +25,13 @@ func NewJSONHandler(w io.Writer) slog.Handler {
 }
 
 func renderJSON(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
-	b.WriteString(`{"time":`)
-	writeJSONString(b, r.Time.UTC().Format(time.RFC3339Nano))
-	b.WriteString(`,"level":`)
+	b.WriteByte('{')
+	if !r.Time.IsZero() { // slog's contract: a zero time is left out
+		b.WriteString(`"time":`)
+		writeJSONString(b, r.Time.UTC().Format(time.RFC3339Nano))
+		b.WriteByte(',')
+	}
+	b.WriteString(`"level":`)
 	writeJSONString(b, levelName(r.Level))
 	b.WriteString(`,"msg":`)
 	writeJSONString(b, r.Message)

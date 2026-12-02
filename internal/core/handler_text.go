@@ -22,8 +22,11 @@ func NewTextHandler(w io.Writer) slog.Handler {
 }
 
 func renderText(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
-	b.WriteString(r.Time.UTC().Format("2006-01-02 15:04:05"))
-	b.WriteString(" [")
+	if !r.Time.IsZero() { // slog's contract: a zero time is left out
+		b.WriteString(r.Time.UTC().Format("2006-01-02 15:04:05"))
+		b.WriteByte(' ')
+	}
+	b.WriteByte('[')
 	b.WriteString(levelName(r.Level))
 	b.WriteString(`] msg=`)
 	writeValue(b, slog.StringValue(r.Message))

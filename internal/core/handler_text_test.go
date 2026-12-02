@@ -368,3 +368,13 @@ func TestTextHandlerKeepsAttrsWithOneKeyInTheOrderLogged(t *testing.T) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
+
+func TestTextHandlerOmitsAZeroTime(t *testing.T) {
+	h, buf := newTextHandlerForTest(t)
+	if err := h.Handle(context.Background(), slog.NewRecord(time.Time{}, LevelInfo, "m", 0)); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if got, want := buf.String(), `[INFO] msg="m"`+"\n"; got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

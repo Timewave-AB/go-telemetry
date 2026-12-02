@@ -95,13 +95,17 @@ func (h *builtinHandler) clone() *builtinHandler {
 
 // appendAttr flattens groups into dotted prefixes and skips empty/zero attrs.
 func appendAttr(dst []groupedAttr, groups []string, a slog.Attr) []groupedAttr {
+	a.Value = a.Value.Resolve() // first: a LogValuer may return a group
 	if a.Equal(slog.Attr{}) {
 		return dst
 	}
 	if a.Value.Kind() == slog.KindGroup {
 		// Copy: groups may be h.groups, which concurrent Handle calls share and
 		// which can have spare capacity that an append would write into.
-		nested := append(append([]string{}, groups...), a.Key)
+		nested := append([]string{}, groups...)
+		if a.Key != "" { // slog inlines a group without a key
+			nested = append(nested, a.Key)
+		}
 		for _, sub := range a.Value.Group() {
 			dst = appendAttr(dst, nested, sub)
 		}
@@ -111,5 +115,5 @@ func appendAttr(dst []groupedAttr, groups []string, a slog.Attr) []groupedAttr {
 	if len(groups) > 0 {
 		key = strings.Join(groups, ".") + "." + a.Key
 	}
-	return append(dst, groupedAttr{key: key, value: a.Value.Resolve()})
+	return append(dst, groupedAttr{key: key, value: a.Value})
 }

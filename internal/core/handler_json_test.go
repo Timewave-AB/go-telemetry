@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -70,6 +71,45 @@ func TestJSONHandlerWritesTraceIDsInSortedPlace(t *testing.T) {
 	want := `{"time":"2026-05-24T14:02:11Z","level":"INFO","msg":"in span","alpha":1,` +
 		`"span_id":"1112131415161718","trace_id":"0102030405060708090a0b0c0d0e0f10","user":"u1"}` + "\n"
 	if got := buf.String(); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+// redactedGroup is a LogValuer whose value is a group holding another LogValuer.
+type redactedGroup struct{ token secretToken }
+
+func (g redactedGroup) LogValue() slog.Value {
+	return slog.GroupValue(slog.Any("token", g.token), slog.Int("n", 1))
+}
+
+type secretToken string
+
+func (secretToken) LogValue() slog.Value { return slog.StringValue("[REDACTED]") }
+
+func TestJSONHandlerFlattensAGroupALogValuerReturns(t *testing.T) {
+	h, buf := newJSONHandlerForTest(t)
+	emit(t, h, LevelInfo, "login", slog.Any("auth", redactedGroup{token: "hunter2"}))
+	want := `{"time":"2026-05-24T14:02:11Z","level":"INFO","msg":"login","auth.n":1,"auth.token":"[REDACTED]"}` + "\n"
+	if got := buf.String(); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestJSONHandlerInlinesAGroupWithAnEmptyKey(t *testing.T) {
+	h, buf := newJSONHandlerForTest(t)
+	emit(t, h.WithGroup("req"), LevelInfo, "m", slog.Group("", slog.Int("n", 1)))
+	want := `{"time":"2026-05-24T14:02:11Z","level":"INFO","msg":"m","req.n":1}` + "\n"
+	if got := buf.String(); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestJSONHandlerOmitsAZeroTime(t *testing.T) {
+	h, buf := newJSONHandlerForTest(t)
+	if err := h.Handle(context.Background(), slog.NewRecord(time.Time{}, LevelInfo, "m", 0)); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if got, want := buf.String(), `{"level":"INFO","msg":"m"}`+"\n"; got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }

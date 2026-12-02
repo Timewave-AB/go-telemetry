@@ -359,3 +359,13 @@ func TestTextHandlerWritesNoTraceIDsOutsideASpan(t *testing.T) {
 		t.Errorf("line outside a span carries IDs: %q", got)
 	}
 }
+
+func TestTextHandlerKeepsAttrsWithOneKeyInTheOrderLogged(t *testing.T) {
+	h, buf := newTextHandlerForTest(t)
+	child := h.WithAttrs([]slog.Attr{slog.String("k", "with")})
+	emit(t, child, LevelInfo, "dup", slog.String("k", "first"), slog.String("k", "second"), slog.String("a", "x"))
+	want := `2026-05-24 14:02:11 [INFO] msg="dup" a="x" k="with" k="first" k="second"` + "\n"
+	if got := buf.String(); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

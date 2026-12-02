@@ -21,7 +21,7 @@ Built and maintained by [Timewave](https://timewave.se).
    - Counter-signal: the README grows faster than the public API.
    - Why: a README that answers everything by growing without limit stops being read.
 4. **Maintain:** One `Init` call sets up logs, traces and metrics, and a program needs no other OpenTelemetry wiring for normal use.
-5. **Maintain:** Telemetry never takes a program down: a collector that is slow, down or refusing data doesn't crash, block or slow the program, and stdout logs always print.
+5. **Maintain:** Telemetry never takes a program down: a collector that is slow, down or refusing data doesn't crash, block or slow the program, and every configured log output still gets each record.
 6. **Maintain:** A program that configures no output writes the plain-text format to stdout, and each built-in format writes the same way in every program that uses it.
 7. **Maintain:** Never touch the process's OpenTelemetry globals unless the caller asks.
 
@@ -29,8 +29,9 @@ Built and maintained by [Timewave](https://timewave.se).
 
 Developers and agents writing Go programs that log to the console, to an
 OTLP collector, or both. They rely on the API and behaviour this README
-describes, on the fixed stdout format, and on semver: a change that breaks
-a caller ships only in a major release, or in a minor one before 1.0.0.
+describes, on the fixed built-in log formats, and on semver: a change
+that breaks a caller ships only in a major release, or in a minor one
+before 1.0.0.
 
 ## Install
 

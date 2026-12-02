@@ -15,8 +15,8 @@ import (
 //	2026-05-24 14:02:11 [INFO] msg="..." key=value key2="value 2"
 //
 // Timestamps are always UTC. Attributes are sorted alphabetically per record.
-// Groups become dotted key prefixes (group.subgroup.key). A record logged
-// inside a span carries its span_id and trace_id among the attributes.
+// Groups become dotted key prefixes (group.subgroup.key). A record whose
+// context holds a valid span carries span_id and trace_id among the attributes.
 func NewTextHandler(w io.Writer) slog.Handler {
 	return newBuiltinHandler(w, renderText)
 }

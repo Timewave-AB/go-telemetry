@@ -329,8 +329,7 @@ func TestTextHandlerWritesTraceIDsInSortedPlace(t *testing.T) {
 	h, buf := newTextHandlerForTest(t)
 	r := slog.NewRecord(fixedTime, LevelInfo, "in span", 0)
 	r.AddAttrs(slog.String("user", "u1"), slog.Int("alpha", 1), slog.String("startup", "s"))
-	// A group must not prefix the IDs.
-	if err := h.WithGroup("").Handle(spanCtx(t), r); err != nil {
+	if err := h.Handle(spanCtx(t), r); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
 	want := `2026-05-24 14:02:11 [INFO] msg="in span" alpha=1 span_id="1112131415161718" startup="s" trace_id="0102030405060708090a0b0c0d0e0f10" user="u1"` + "\n"

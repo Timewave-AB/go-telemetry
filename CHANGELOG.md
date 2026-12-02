@@ -10,4 +10,4 @@
 - Show the README's usage examples on pkg.go.dev as `Example` functions that the tests compile.
 - Add `DebugContext`, `VerboseContext`, `InfoContext`, `WarnContext` and `ErrorContext` to `Logger`, so a record logged with a request's context correlates to the span in it.
 - Fix a data race in the stdout log handler: lines from goroutines logging at once no longer interleave, and a record no longer prints another goroutine's group prefix.
-- The README names the warning level `warn` in both its Configuration and Log levels tables, and says once that `warning` is accepted too.
+- Document `warn` as the spelling of the warning level throughout the README, and that `Level` also accepts `warning`.

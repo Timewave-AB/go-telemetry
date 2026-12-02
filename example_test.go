@@ -1,9 +1,13 @@
 package telemetry_test
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -27,6 +31,24 @@ func exampleTelemetry() *telemetry.Telemetry {
 
 func authenticate(ctx context.Context, username string) error {
 	return nil
+}
+
+func ExampleInit_logHandlers() {
+	ctx := context.Background()
+	logFile := &bytes.Buffer{}
+	auditHandler := slog.NewJSONHandler(io.Discard, nil)
+	tel, err := telemetry.Init(ctx, telemetry.Options{
+		ServiceName: "queue-worker",
+		LogHandlers: []slog.Handler{
+			telemetry.NewJSONHandler(os.Stdout),
+			telemetry.NewTextHandler(logFile), // any io.Writer
+			auditHandler,                      // any slog.Handler
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	defer tel.Shutdown(ctx)
 }
 
 func ExampleInit() {

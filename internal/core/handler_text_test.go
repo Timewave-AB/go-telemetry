@@ -11,15 +11,17 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // fixedTime is used so output is deterministic.
 var fixedTime = time.Date(2026, 5, 24, 14, 2, 11, 0, time.UTC)
 
-func newTextHandlerForTest(t *testing.T, level slog.Level) (*textHandler, *bytes.Buffer) {
+func newTextHandlerForTest(t *testing.T) (slog.Handler, *bytes.Buffer) {
 	t.Helper()
 	var buf bytes.Buffer
-	return newTextHandler(level, &buf), &buf
+	return NewTextHandler(&buf), &buf
 }
 
 func emit(t *testing.T, h slog.Handler, lvl slog.Level, msg string, attrs ...slog.Attr) {
@@ -32,7 +34,7 @@ func emit(t *testing.T, h slog.Handler, lvl slog.Level, msg string, attrs ...slo
 }
 
 func TestTextHandlerSimpleRecord(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	emit(t, h, LevelInfo, "hello")
 	got := buf.String()
 	want := `2026-05-24 14:02:11 [INFO] msg="hello"` + "\n"
@@ -53,7 +55,7 @@ func TestTextHandlerAllLevels(t *testing.T) {
 		{LevelDebug, "DEBUG"},
 	}
 	for _, c := range cases {
-		h, buf := newTextHandlerForTest(t, LevelDebug)
+		h, buf := newTextHandlerForTest(t)
 		emit(t, h, c.lvl, "x")
 		if !strings.Contains(buf.String(), "["+c.want+"]") {
 			t.Errorf("level %s: missing tag in %q", c.want, buf.String())
@@ -62,7 +64,7 @@ func TestTextHandlerAllLevels(t *testing.T) {
 }
 
 func TestTextHandlerAttrsSortedAlphabetically(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	emit(t, h, LevelInfo, "msg",
 		slog.String("zeta", "z"),
 		slog.Int("alpha", 1),
@@ -75,27 +77,8 @@ func TestTextHandlerAttrsSortedAlphabetically(t *testing.T) {
 	}
 }
 
-func TestTextHandlerLevelFiltering(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
-	if h.Enabled(context.Background(), LevelDebug) {
-		t.Error("debug should be filtered when level=info")
-	}
-	if !h.Enabled(context.Background(), LevelInfo) {
-		t.Error("info should be enabled when level=info")
-	}
-	if !h.Enabled(context.Background(), LevelError) {
-		t.Error("error should always be enabled when level=info")
-	}
-	// slog.Logger consults Enabled before calling Handle, so the gate
-	// is real end-to-end.
-	slog.New(h).Debug("should not appear")
-	if buf.Len() != 0 {
-		t.Errorf("expected no output for filtered level, got %q", buf.String())
-	}
-}
-
 func TestTextHandlerWithAttrsPersist(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	child := h.WithAttrs([]slog.Attr{slog.String("service", "queue-worker")})
 	emit(t, child, LevelInfo, "first")
 	emit(t, child, LevelInfo, "second", slog.Int("n", 42))
@@ -112,7 +95,7 @@ func TestTextHandlerWithAttrsPersist(t *testing.T) {
 }
 
 func TestTextHandlerWithGroupNestsKeys(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	child := h.WithGroup("req").WithAttrs([]slog.Attr{slog.String("id", "abc")})
 	emit(t, child, LevelInfo, "hit", slog.Int("status", 200))
 	got := buf.String()
@@ -124,7 +107,7 @@ func TestTextHandlerWithGroupNestsKeys(t *testing.T) {
 }
 
 func TestTextHandlerTimestampUTC(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	// Record carries a non-UTC time; handler must render in UTC.
 	loc, _ := time.LoadLocation("Europe/Stockholm")
 	r := slog.NewRecord(time.Date(2026, 5, 24, 16, 0, 0, 0, loc), LevelInfo, "x", 0)
@@ -137,7 +120,7 @@ func TestTextHandlerTimestampUTC(t *testing.T) {
 }
 
 func TestTextHandlerQuotesNonStringValuesNeedingIt(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	r := slog.NewRecord(fixedTime, LevelError, "boom", 0)
 	// An error sorts before retryIn, so an unquoted value swallows the next field.
 	r.AddAttrs(
@@ -156,7 +139,7 @@ func TestTextHandlerQuotesNonStringValuesNeedingIt(t *testing.T) {
 }
 
 func TestTextHandlerLeavesSimpleValuesUnquoted(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	r := slog.NewRecord(fixedTime, LevelInfo, "hit", 0)
 	r.AddAttrs(
 		slog.Int("status", 200),
@@ -176,7 +159,7 @@ func TestTextHandlerLeavesSimpleValuesUnquoted(t *testing.T) {
 }
 
 func TestTextHandlerKeepsAMultilineValueOnOneLine(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	r := slog.NewRecord(fixedTime, LevelError, "telemetry", 0)
 	// errors.Join separates with a newline and no space, which is what this
 	// package hands to Options.OnError.
@@ -199,7 +182,7 @@ func TestTextHandlerKeepsAMultilineValueOnOneLine(t *testing.T) {
 }
 
 func TestTextHandlerQuotesTabbedValue(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	r := slog.NewRecord(fixedTime, LevelInfo, "x", 0)
 	r.AddAttrs(slog.Any("tabbed", errors.New("a\tb")), slog.Int("next", 1))
 	if err := h.Handle(context.Background(), r); err != nil {
@@ -213,7 +196,7 @@ func TestTextHandlerQuotesTabbedValue(t *testing.T) {
 }
 
 func TestTextHandlerRendersTimeAttrAsISOInUTC(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	loc, _ := time.LoadLocation("Europe/Stockholm")
 	r := slog.NewRecord(fixedTime, LevelInfo, "x", 0)
 	r.AddAttrs(slog.Time("at", time.Date(2026, 5, 24, 16, 0, 0, 0, loc)))
@@ -228,7 +211,7 @@ func TestTextHandlerRendersTimeAttrAsISOInUTC(t *testing.T) {
 }
 
 func TestTextHandlerQuotesAnEmptyRendering(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	r := slog.NewRecord(fixedTime, LevelInfo, "x", 0)
 	r.AddAttrs(slog.Any("blank", emptyStringer{}), slog.Int("next", 1))
 	if err := h.Handle(context.Background(), r); err != nil {
@@ -278,7 +261,7 @@ func emitFromWorker(t *testing.T, h slog.Handler, msg string, attrs ...slog.Attr
 }
 
 func TestTextHandlerConcurrentRootAndClonesKeepLinesWhole(t *testing.T) {
-	h, buf := newTextHandlerForTest(t, LevelInfo)
+	h, buf := newTextHandlerForTest(t)
 	runConcurrently(func(w int) {
 		var handler slog.Handler = h
 		if w%2 == 0 {
@@ -303,7 +286,7 @@ func TestTextHandlerConcurrentRootAndClonesKeepLinesWhole(t *testing.T) {
 func TestTextHandlerConcurrentNestedGroupsKeepTheirOwnPrefix(t *testing.T) {
 	// Three WithGroup calls leave h.groups with spare capacity. Handling a group
 	// attribute must not write its key into that shared capacity.
-	root, buf := newTextHandlerForTest(t, LevelInfo)
+	root, buf := newTextHandlerForTest(t)
 	h := root.WithGroup("a").WithGroup("b").WithGroup("c")
 	runConcurrently(func(w int) {
 		group := slog.Group("g"+strconv.Itoa(w), slog.Int("k", w))
@@ -325,5 +308,54 @@ func TestTextHandlerConcurrentNestedGroupsKeepTheirOwnPrefix(t *testing.T) {
 		if !strings.HasSuffix(line, want) {
 			t.Fatalf("line took another goroutine's group prefix: %q", line)
 		}
+	}
+}
+
+func spanCtx(t *testing.T) context.Context {
+	t.Helper()
+	traceID, err := trace.TraceIDFromHex("0102030405060708090a0b0c0d0e0f10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spanID, err := trace.SpanIDFromHex("1112131415161718")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return trace.ContextWithSpanContext(context.Background(),
+		trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceID, SpanID: spanID}))
+}
+
+func TestTextHandlerWritesTraceIDsInSortedPlace(t *testing.T) {
+	h, buf := newTextHandlerForTest(t)
+	r := slog.NewRecord(fixedTime, LevelInfo, "in span", 0)
+	r.AddAttrs(slog.String("user", "u1"), slog.Int("alpha", 1), slog.String("startup", "s"))
+	// A group must not prefix the IDs.
+	if err := h.WithGroup("").Handle(spanCtx(t), r); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	want := `2026-05-24 14:02:11 [INFO] msg="in span" alpha=1 span_id="1112131415161718" startup="s" trace_id="0102030405060708090a0b0c0d0e0f10" user="u1"` + "\n"
+	if got := buf.String(); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestTextHandlerTraceIDsStayOutsideGroups(t *testing.T) {
+	h, buf := newTextHandlerForTest(t)
+	r := slog.NewRecord(fixedTime, LevelInfo, "in span", 0)
+	r.AddAttrs(slog.Int("n", 1))
+	if err := h.WithGroup("req").Handle(spanCtx(t), r); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	want := `2026-05-24 14:02:11 [INFO] msg="in span" req.n=1 span_id="1112131415161718" trace_id="0102030405060708090a0b0c0d0e0f10"` + "\n"
+	if got := buf.String(); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestTextHandlerWritesNoTraceIDsOutsideASpan(t *testing.T) {
+	h, buf := newTextHandlerForTest(t)
+	emit(t, h, LevelInfo, "no span")
+	if got := buf.String(); strings.Contains(got, "trace_id") || strings.Contains(got, "span_id") {
+		t.Errorf("line outside a span carries IDs: %q", got)
 	}
 }

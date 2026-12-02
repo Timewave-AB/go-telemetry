@@ -7,9 +7,11 @@ import (
 	"sync/atomic"
 )
 
-// multiHandler fans a record out to all child handlers. Errors are joined,
-// never short-circuited: a failing OTLP exporter must not suppress stdout.
+// multiHandler fans a record at or above level out to all child handlers.
+// Errors are joined, never short-circuited: one failing handler must not
+// suppress the others.
 type multiHandler struct {
+	level    slog.Level // Options.Level, the gate in front of every handler
 	handlers []slog.Handler
 	reporter *errorReporter // nil when Options.OnError is unset
 }
@@ -52,6 +54,9 @@ func (r *errorReporter) writeError(err error) {
 }
 
 func (m *multiHandler) Enabled(ctx context.Context, lvl slog.Level) bool {
+	if lvl < m.level {
+		return false
+	}
 	for _, h := range m.handlers {
 		if h.Enabled(ctx, lvl) {
 			return true
@@ -80,7 +85,7 @@ func (m *multiHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	for i, h := range m.handlers {
 		out[i] = h.WithAttrs(attrs)
 	}
-	return &multiHandler{handlers: out, reporter: m.reporter}
+	return &multiHandler{level: m.level, handlers: out, reporter: m.reporter}
 }
 
 func (m *multiHandler) WithGroup(name string) slog.Handler {
@@ -88,5 +93,5 @@ func (m *multiHandler) WithGroup(name string) slog.Handler {
 	for i, h := range m.handlers {
 		out[i] = h.WithGroup(name)
 	}
-	return &multiHandler{handlers: out, reporter: m.reporter}
+	return &multiHandler{level: m.level, handlers: out, reporter: m.reporter}
 }

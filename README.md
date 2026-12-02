@@ -185,7 +185,7 @@ jobs.Add(ctx, 1)
 | `LogExporter`          | no       | OTLP              | Override the log exporter (tests, non-OTLP backends). |
 | `TraceExporter`        | no       | OTLP              | Override the trace exporter.                          |
 | `MetricExporter`       | no       | OTLP              | Override the metric exporter.                         |
-| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, stdout included. |
+| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, stdout included. Must be safe for concurrent calls. |
 
 - `OTLPEndpoint` is `host[:port]` without a scheme: `Init` returns an
   error for a URL such as `http://collector:4318`.
@@ -194,7 +194,9 @@ jobs.Add(ctx, 1)
 - Setting a per-signal exporter override enables that signal even when
   `OTLPEndpoint` is empty.
 - `OnError` may log through the same bundle: while any `OnError` call
-  runs, the write errors of other log calls are dropped.
+  runs, the write errors of other log calls are dropped. SDK errors never
+  are, so an `OnError` that ends a span of a provider you built with a
+  simple span processor can re-enter itself when that span's export fails.
 
 ## Log format
 

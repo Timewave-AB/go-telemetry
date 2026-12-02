@@ -180,7 +180,7 @@ jobs.Add(ctx, 1)
 | `Transport`            | no       | `TransportGRPC` | `TransportGRPC` (port 4317) or `TransportHTTP` (port 4318). |
 | `OTLPSecure`           | no       | `false`       | Set `true` to use TLS to the collector.                |
 | `Level`                | no       | `info`        | `error`/`warn`/`info`/`verbose`/`debug` (case-insensitive; `warning` also works). |
-| `TraceSampleRatio`     | no       | `0` (always)  | `0` → always sample; `(0,1]` → ratio-based sampling.   |
+| `TraceSampleRatio`     | no       | `0` (always)  | `0` and `1` → always sample; between them → ratio-based sampling; `Init` rejects any other value. |
 | `MetricExportInterval` | no       | SDK default (60s) | How often metrics are pushed.                      |
 | `LogExporter`          | no       | OTLP              | Override the log exporter (tests, non-OTLP backends). |
 | `TraceExporter`        | no       | OTLP              | Override the trace exporter.                          |

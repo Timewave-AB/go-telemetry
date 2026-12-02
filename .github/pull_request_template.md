@@ -1,3 +1,3 @@
-<!-- Title: one line saying what the change does. No ticket ID: this repo doesn't use Jira. -->
+<!-- Title: one line saying what the change does, with no ticket ID. -->
 
-<!-- Summarise the change in the code in this box. -->
+<!-- Summarise the change. -->

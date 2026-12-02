@@ -9,6 +9,14 @@
             "matchUpdateTypes": ["minor", "patch"],
             "matchCurrentVersion": "!/^0/",
             "automerge": true
+        },
+        {
+            "description": "Update every OpenTelemetry Go module together, since a partial update can break the build, and merge it, 0.x modules included, once the tests pass. Major versions wait for a person.",
+            "matchManagers": ["gomod"],
+            "matchPackageNames": ["go.opentelemetry.io/**"],
+            "groupName": "OpenTelemetry Go",
+            "matchUpdateTypes": ["minor", "patch"],
+            "automerge": true
         }
     ]
 }

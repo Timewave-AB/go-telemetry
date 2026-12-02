@@ -197,8 +197,8 @@ jobs.Add(ctx, 1)
   runs, the write errors of other log calls are dropped. SDK errors never
   are, so `OnError` must not end a span of a provider you built with a
   simple span processor (`sdktrace.WithSyncer`): when its export fails,
-  `OnError` runs again on the same goroutine, and loops until the stack
-  overflows, or deadlocks if `OnError` holds a lock.
+  `OnError` runs on the goroutine that ended the span, while the processor
+  holds its export lock, so ending another span of it there deadlocks.
 
 ## Log format
 

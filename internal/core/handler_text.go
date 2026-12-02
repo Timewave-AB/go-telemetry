@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // NewTextHandler returns the built-in plain-text handler, which writes each
@@ -17,6 +18,8 @@ import (
 // Timestamps are always UTC. Attributes are sorted alphabetically per record.
 // Groups become dotted key prefixes (group.subgroup.key). A record whose
 // context holds a valid span carries span_id and trace_id among the attributes.
+// A key that could forge a field or a line, such as one holding a space or a
+// newline, is quoted like a value.
 func NewTextHandler(w io.Writer) slog.Handler {
 	return newBuiltinHandler(w, renderText)
 }
@@ -32,10 +35,25 @@ func renderText(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
 	writeValue(b, slog.StringValue(r.Message))
 	for _, a := range attrs {
 		b.WriteByte(' ')
-		b.WriteString(a.key)
+		writeKey(b, a.key)
 		b.WriteByte('=')
 		writeValue(b, a.value)
 	}
+}
+
+// writeKey writes a key bare unless it could forge a field or a line: it is
+// quoted like a value when it is empty, is not valid UTF-8, or holds a space,
+// `=`, `"` or a character that strconv.IsPrint rejects, such as a newline.
+func writeKey(b *strings.Builder, key string) {
+	if key != "" && utf8.ValidString(key) && !strings.ContainsFunc(key, isUnsafeKeyRune) {
+		b.WriteString(key)
+		return
+	}
+	b.WriteString(strconv.Quote(key))
+}
+
+func isUnsafeKeyRune(r rune) bool {
+	return r == ' ' || r == '=' || r == '"' || !strconv.IsPrint(r)
 }
 
 // writeValue writes a value so it can never run into the next field. Only kinds

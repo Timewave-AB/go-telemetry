@@ -63,9 +63,16 @@ type Options struct {
 	// one such handler per process, so the last Init that sets OnError
 	// receives the SDK errors of every bundle.
 	//
-	// A write error calls OnError on the goroutine that logged, before the
-	// log call returns. OnError may log through the same bundle: while any
-	// OnError call runs, the write errors of other log calls are dropped.
+	// OnError must be safe for concurrent calls: a write error calls it on
+	// the goroutine that logged, before the log call returns, and an SDK
+	// error calls it on the goroutine that raised it, usually the SDK's own.
+	//
+	// OnError may log through the same bundle: while any OnError call runs,
+	// the write errors of other log calls are dropped. SDK errors never are,
+	// so OnError must not end a span of a provider you built with a simple
+	// span processor (sdktrace.WithSyncer): when its export fails, OnError
+	// runs on the goroutine that ended the span, while the processor holds
+	// its export lock, so ending another span of it there deadlocks.
 	OnError func(error)
 
 	// OTLPEndpoint is the host[:port] of the collector, without a scheme;

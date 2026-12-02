@@ -22,7 +22,6 @@
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 14 | 0.1.0 |  |  | **Return an error from Init for a TraceSampleRatio below 0 or above 1, and give `sampler` one always-sample branch.** | 1 | 1 | 2 | 2 | 2 | code health by 2, 3 by 2 | 8.3 |
 | 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 5.2 |
-| 16 | 0.1.0 |  |  | **Format every Go file with gofmt, and fail `./run-tests.sh` on a file gofmt would change.** | 2 | 1 | 1 | 2 | 2 | code health by 2 | 4.4 |
 
 ## Details
 
@@ -86,16 +85,3 @@ Touches:
 Touches:
 
 - `.github/pull_request_template.md`
-
-### 16. Format every Go file with gofmt, and fail `./run-tests.sh` on a file gofmt would change.
-
-Today `internal/core/otlp_transport_test.go` and `internal/core/resource.go` are not gofmt-formatted on `main`, and nothing checks it: the `test` service runs only `go vet` and `go test -race`. A stability reviewer found the drift by hand in one chunk's own lines.
-
-Format both files. Then make the `test` service's command fail when `gofmt -l .` prints a file, before `go vet` runs, and name the files in its output. Check it by leaving one file unformatted and seeing `./run-tests.sh` fail on it. The README's Development & testing section says the tests also check formatting.
-
-Touches:
-
-- `compose.yml`: `services.test` (small)
-- `internal/core/otlp_transport_test.go`
-- `internal/core/resource.go`
-- `README.md`: `## Development & testing` (small)

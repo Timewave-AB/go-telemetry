@@ -8,11 +8,11 @@ import (
 )
 
 type recordingHandler struct {
-	level    slog.Level
-	enabled  bool
-	handled  []slog.Record
-	attrs    []slog.Attr
-	groups   []string
+	level     slog.Level
+	enabled   bool
+	handled   []slog.Record
+	attrs     []slog.Attr
+	groups    []string
 	handleErr error
 }
 

@@ -73,7 +73,7 @@ func validate(opts Options) error {
 	if opts.Transport != TransportGRPC && opts.Transport != TransportHTTP {
 		return fmt.Errorf("telemetry: unknown Transport value %d", opts.Transport)
 	}
-	// Written as a negation so NaN, which no comparison accepts, is rejected too.
+	// Written as a negation so NaN, which fails every comparison, is rejected too.
 	if !(opts.TraceSampleRatio >= 0 && opts.TraceSampleRatio <= 1) {
 		return fmt.Errorf("telemetry: TraceSampleRatio %v is outside 0 to 1", opts.TraceSampleRatio)
 	}

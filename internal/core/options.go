@@ -91,7 +91,7 @@ type Options struct {
 
 	// TraceSampleRatio: 0 and 1 mean ParentBased(AlwaysOn). A value between
 	// them means ParentBased(TraceIDRatioBased(ratio)). Init returns an
-	// error for a value below 0 or above 1.
+	// error for any other value.
 	TraceSampleRatio float64
 
 	// Transport selects the OTLP wire protocol. Defaults to gRPC.

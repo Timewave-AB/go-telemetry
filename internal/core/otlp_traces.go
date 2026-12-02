@@ -33,7 +33,7 @@ func newTraceExporter(ctx context.Context, opts Options) (sdktrace.SpanExporter,
 	return otlptracegrpc.New(ctx, exporterOptions(opts, otlptracegrpc.WithEndpoint, otlptracegrpc.WithInsecure)...)
 }
 
-// sampler expects a ratio in [0,1], which validate enforces.
+// sampler expects a ratio from 0 to 1.
 func sampler(ratio float64) sdktrace.Sampler {
 	if ratio == 0 || ratio == 1 {
 		return sdktrace.ParentBased(sdktrace.AlwaysSample())

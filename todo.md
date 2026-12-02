@@ -20,7 +20,6 @@
 | 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
 | 12 | 0.1.0 |  |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
-| 14 | 0.1.0 |  |  | **Return an error from Init for a TraceSampleRatio below 0 or above 1, and give `sampler` one always-sample branch.** | 1 | 1 | 2 | 2 | 2 | code health by 2, 3 by 2 | 8.3 |
 | 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 5.2 |
 
 ## Details
@@ -59,24 +58,6 @@ Touches:
 - `internal/core/handler_json.go`
 - `internal/core/handler_text_test.go`
 - `README.md`: `### Spans, with a logger that auto-correlates` (small), `## Log format` (small)
-
-### 14. Return an error from Init for a TraceSampleRatio below 0 or above 1, and give `sampler` one always-sample branch.
-
-Today `sampler` reads a ratio above 1 as 1 and a negative ratio as 0, and nothing documents either. Its `<= 0` and `>= 1` branches return the same sampler. The README and the `Options` comment say `(0,1]` switches to ratio-based sampling, yet 1 always samples. Three of the four comprehension seats named `sampler` as a hard place at PR #32.
-
-`validate` in `init.go` returns an error for a ratio below 0 or above 1, as it does for an `OTLPEndpoint` with a scheme. `sampler` then has one branch for 0 and 1, which always sample, and one for the ratios between them. The README's Configuration table and the `Options` comment say what 0, 1 and the values between them do, and that Init rejects the rest.
-
-Choice: reject the ratio, rather than keep the clamp and document it. A ratio outside the range is a caller's mistake, such as 10 written for 10%, and the clamp turns it into sampling every trace without a word. It makes a config that works today fail at Init, which is cheapest now: the package is at 0.x and no project uses it yet. It adds no option, and one rule to the README in place of two clamps to explain.
-
-Write the tests first, in `init_test.go`: Init returns an error for -0.1 and for 1.1, and accepts 0, 0.5 and 1.
-
-Touches:
-
-- `internal/core/init.go`: `validate` (small)
-- `internal/core/otlp_traces.go`: `sampler`
-- `internal/core/options.go`: `Options` (small)
-- `internal/core/init_test.go`
-- `README.md`: `### Configuration` (small)
 
 ### 3. Drop the Jira ticket ID from the pull request template, as AGENTS.md says.
 

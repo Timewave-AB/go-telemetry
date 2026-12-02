@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+	"time"
 )
 
 type recordingHandler struct {
@@ -112,5 +113,18 @@ func TestMultiHandlerGatesEveryHandlerOnItsLevel(t *testing.T) {
 	if !mh.WithGroup("g").WithAttrs([]slog.Attr{slog.Int("n", 1)}).Enabled(context.Background(), LevelInfo) ||
 		mh.WithGroup("g").WithAttrs([]slog.Attr{slog.Int("n", 1)}).Enabled(context.Background(), LevelVerbose) {
 		t.Error("a derived handler lost the level")
+	}
+}
+
+func TestMultiHandlerHandleDropsARecordBelowItsLevel(t *testing.T) {
+	a := &recordingHandler{enabled: true, level: LevelDebug}
+	mh := &multiHandler{level: LevelInfo, handlers: []slog.Handler{a}}
+	for _, lvl := range []slog.Level{LevelVerbose, LevelInfo} {
+		if err := mh.Handle(context.Background(), slog.NewRecord(time.Now(), lvl, "m", 0)); err != nil {
+			t.Fatalf("Handle: %v", err)
+		}
+	}
+	if len(a.handled) != 1 || a.handled[0].Level != LevelInfo {
+		t.Errorf("handler got %d records, want only the one at info", len(a.handled))
 	}
 }

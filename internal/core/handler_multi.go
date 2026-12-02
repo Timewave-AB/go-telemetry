@@ -66,6 +66,9 @@ func (m *multiHandler) Enabled(ctx context.Context, lvl slog.Level) bool {
 }
 
 func (m *multiHandler) Handle(ctx context.Context, r slog.Record) error {
+	if r.Level < m.level {
+		return nil // a caller of Slog().Handler() may skip Enabled
+	}
 	var errs []error
 	for _, h := range m.handlers {
 		if !h.Enabled(ctx, r.Level) {

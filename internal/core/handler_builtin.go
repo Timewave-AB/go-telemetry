@@ -35,27 +35,29 @@ type groupedAttr struct {
 func (h *builtinHandler) Enabled(context.Context, slog.Level) bool { return true }
 
 func (h *builtinHandler) Handle(ctx context.Context, r slog.Record) error {
-	collected := make([]groupedAttr, 0, len(h.attrs)+r.NumAttrs()+2)
+	// The IDs take no group prefix: they name the record's span, not a value
+	// the caller grouped.
+	var ids []groupedAttr
+	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+		ids = []groupedAttr{
+			{key: "span_id", value: slog.StringValue(sc.SpanID().String())},
+			{key: "trace_id", value: slog.StringValue(sc.TraceID().String())},
+		}
+	}
+	collected := make([]groupedAttr, 0, len(h.attrs)+r.NumAttrs()+len(ids))
 	collected = append(collected, h.attrs...)
 	r.Attrs(func(a slog.Attr) bool {
 		collected = appendAttr(collected, h.groups, a)
 		return true
 	})
-	// The IDs take no group prefix: they name the record's span, not a value
-	// the caller grouped.
-	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
-		collected = append(collected,
-			groupedAttr{key: "span_id", value: slog.StringValue(sc.SpanID().String())},
-			groupedAttr{key: "trace_id", value: slog.StringValue(sc.TraceID().String())},
-		)
-	}
+	collected = append(collected, ids...)
 	sort.SliceStable(collected, func(i, j int) bool { return collected[i].key < collected[j].key })
 
 	var b strings.Builder
 	h.render(&b, r, collected)
 	b.WriteByte('\n')
 
-	h.mu.Lock()
+	h.mu.Lock() // held across the write: a stalled writer stalls every goroutine logging to it
 	defer h.mu.Unlock()
 	_, err := io.WriteString(h.writer, b.String())
 	return err

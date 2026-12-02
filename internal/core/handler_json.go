@@ -18,7 +18,8 @@ import (
 //	{"time":"2026-05-24T14:02:11Z","level":"INFO","msg":"...","key":"value"}
 //
 // time, level and msg come first, then the attributes that NewTextHandler
-// writes, under the same keys and in the same order.
+// writes, under the same keys and in the same order. time keeps the
+// fraction of a second, up to nine digits, without trailing zeros.
 func NewJSONHandler(w io.Writer) slog.Handler {
 	return newBuiltinHandler(w, renderJSON)
 }
@@ -40,7 +41,7 @@ func renderJSON(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
 }
 
 // writeJSONValue writes numbers and booleans as JSON's own, and every other
-// kind as the string writeValue would quote.
+// kind as a string holding what writeValue writes, without its quoting.
 func writeJSONValue(b *strings.Builder, v slog.Value) {
 	switch v.Kind() {
 	case slog.KindInt64:

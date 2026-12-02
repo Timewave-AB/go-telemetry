@@ -88,3 +88,14 @@ Read most (opens and searches):
 - `Dockerfile` 1
 - `internal/core/init.go` 1
 - `run-tests.sh` 1
+
+## Reading cost, chunk 6a7104c38e80, finished 2026-12-02T12:43:17Z
+
+75108 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `README.md` 1
+- `compose.yml` 1
+- `internal/core/otlp_traces.go` 1
+- `run-tests.sh` 1

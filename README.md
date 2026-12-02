@@ -325,7 +325,8 @@ Everything runs in Docker — no local Go toolchain needed.
 ```
 
 This builds a `golang:1.27-alpine` image, mounts the working tree into
-it, and runs `go vet ./...` followed by `go test -race ./...`. The module
+it, and runs `gofmt -l .`, which fails on an unformatted file, then
+`go vet ./...` and `go test -race ./...`. The module
 cache and build cache live in a named volume (`go-cache`), so subsequent
 runs are fast.
 

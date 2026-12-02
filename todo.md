@@ -33,7 +33,7 @@
 All four comprehension seats named `errorReporter` in `internal/core/handler_multi.go` as the hardest place at PR #32. Three things are unsaid there:
 
 - whether `OnError` must be safe for concurrent calls. It must: `writeError` calls it on the goroutine that logged, and `sdkError` on the SDK's goroutines.
-- why `sdkError` never drops an error while `writeError` drops one when an `OnError` call is running. A write error raised inside `OnError` would recurse, and an SDK error can't.
+- why `sdkError` never drops an error while `writeError` drops one when an `OnError` call is running. Find the reason in the code and the SDK before writing it; don't write that an SDK error can't re-enter `OnError`. The bundle's own providers batch, so their errors arrive on the SDK's goroutines. Yet the handler is the process's one: a provider the caller built with a simple span processor calls `otel.Handle` on the goroutine that ended the span. An `OnError` that ends such a span, whose export fails, re-enters `OnError`, and the counter doesn't stop it. Say that limit where `OnError` is documented. Where it can be closed in a few lines, file that as its own item.
 - that the drop also hits a write error from an unrelated goroutine, which the README says and the code doesn't.
 
 Add the first to the `OnError` row's notes in the README's Configuration section and to the comment on `Options.OnError`, and the other two to the comment on `errorReporter`. Only comments and docs change. Make the place easier to read while there: keep each comment short, and say the rule once.

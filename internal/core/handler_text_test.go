@@ -381,15 +381,15 @@ func TestTextHandlerOmitsAZeroTime(t *testing.T) {
 
 func TestTextHandlerQuotesAKeyThatCouldForgeAFieldOrALine(t *testing.T) {
 	for name, tc := range map[string]struct{ key, want string }{
-		"newline":                {"x\n2026-01-01 00:00:00 [ERROR] msg", `"x\n2026-01-01 00:00:00 [ERROR] msg"`},
-		"space":                  {"a b", `"a b"`},
-		"equals":                 {"a=b", `"a=b"`},
-		"quote":                  {`a"b`, `"a\"b"`},
-		"tab":                    {"a\tb", `"a\tb"`},
 		"empty":                  {"", `""`},
-		"unicode line separator": {"a\u2028b", `"a\u2028b"`},
-		"non-breaking space":     {"a\u00a0b", `"a\u00a0b"`},
+		"equals":                 {"a=b", `"a=b"`},
 		"invalid UTF-8":          {"a\xffb", `"a\xffb"`},
+		"newline":                {"x\n2026-01-01 00:00:00 [ERROR] msg", `"x\n2026-01-01 00:00:00 [ERROR] msg"`},
+		"non-breaking space":     {"a\u00a0b", `"a\u00a0b"`},
+		"quote":                  {`a"b`, `"a\"b"`},
+		"space":                  {"a b", `"a b"`},
+		"tab":                    {"a\tb", `"a\tb"`},
+		"unicode line separator": {"a\u2028b", `"a\u2028b"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, buf := newTextHandlerForTest(t)

@@ -20,7 +20,6 @@
 | 18 | 0.1.0 |  | question | **Reword goal 5 and the Audience so they hold when `LogHandlers` replaces stdout.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
 | 17 | 0.1.0 |  | security | **Escape attribute keys and group names in the plain-text log format, so a key can't forge a field or a line.** | 2 | 1 | 3 | 4 | 3 | 1 by 3 | 4.8 |
 | 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
-| 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 5.2 |
 
 ## Details
 
@@ -55,11 +54,3 @@ Touches:
 Touches:
 
 - `renovate.json`
-
-### 3. Drop the Jira ticket ID from the pull request template, as AGENTS.md says.
-
-`.github/pull_request_template.md` asks for a `TW-XXXX` title in Swedish; AGENTS.md says this repo doesn't use Jira and titles carry no ticket ID. Three seats flagged the contradiction.
-
-Touches:
-
-- `.github/pull_request_template.md`

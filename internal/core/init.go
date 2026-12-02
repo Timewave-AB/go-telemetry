@@ -60,7 +60,7 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 		reporter = &errorReporter{onError: opts.OnError}
 		otel.SetErrorHandler(otel.ErrorHandlerFunc(reporter.sdkError))
 	}
-	tel.Logger = newLogger(buildSlog(opts.ServiceName, level, tel.loggerProvider, logsOn, reporter))
+	tel.Logger = newLogger(buildSlog(opts, level, tel.loggerProvider, logsOn, reporter))
 	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
 
 	return tel, nil
@@ -72,6 +72,11 @@ func validate(opts Options) error {
 	}
 	if opts.Transport != TransportGRPC && opts.Transport != TransportHTTP {
 		return fmt.Errorf("telemetry: unknown Transport value %d", opts.Transport)
+	}
+	for i, h := range opts.LogHandlers {
+		if h == nil {
+			return fmt.Errorf("telemetry: LogHandlers[%d] is nil", i)
+		}
 	}
 	// Written as a negation so NaN, which fails every comparison, is rejected too.
 	if !(opts.TraceSampleRatio >= 0 && opts.TraceSampleRatio <= 1) {
@@ -117,16 +122,19 @@ func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resou
 	return nil
 }
 
-// buildSlog returns the logger behind every log call. Stdout is the first
-// output, so its line is written before the OTLP output sees the record.
-// The OTLP output is added only when logsOn. reporter, if non-nil, receives
-// each output's write errors.
-func buildSlog(serviceName string, level slog.Level, lp logsapi.LoggerProvider, logsOn bool, reporter *errorReporter) *slog.Logger {
-	outputs := []slog.Handler{newTextHandler(level, os.Stdout)}
-	if logsOn {
-		outputs = append(outputs, otelslog.NewHandler(serviceName, otelslog.WithLoggerProvider(lp)))
+// buildSlog returns the logger behind every log call. Its outputs are
+// opts.LogHandlers, or plain text on stdout when there are none. The OTLP
+// output is added last when logsOn, so every other output has the record
+// before OTLP sees it. reporter, if non-nil, receives each output's write errors.
+func buildSlog(opts Options, level slog.Level, lp logsapi.LoggerProvider, logsOn bool, reporter *errorReporter) *slog.Logger {
+	outputs := append([]slog.Handler{}, opts.LogHandlers...)
+	if len(outputs) == 0 {
+		outputs = append(outputs, NewTextHandler(os.Stdout))
 	}
-	return slog.New(&multiHandler{handlers: outputs, reporter: reporter})
+	if logsOn {
+		outputs = append(outputs, otelslog.NewHandler(opts.ServiceName, otelslog.WithLoggerProvider(lp)))
+	}
+	return slog.New(&multiHandler{level: level, handlers: outputs, reporter: reporter})
 }
 
 // resolveServiceVersion prefers the explicit value; falls back to

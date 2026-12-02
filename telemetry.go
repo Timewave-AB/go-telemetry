@@ -8,6 +8,8 @@ package telemetry
 
 import (
 	"context"
+	"io"
+	"log/slog"
 
 	"github.com/Timewave-AB/go-telemetry/internal/core"
 )
@@ -42,4 +44,16 @@ const (
 // Init bootstraps logs, traces, and metrics. See [Options] for configuration.
 func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 	return core.Init(ctx, opts)
+}
+
+// NewTextHandler returns the built-in plain-text log handler, writing to w.
+// Init uses NewTextHandler(os.Stdout) when [Options.LogHandlers] is empty.
+func NewTextHandler(w io.Writer) slog.Handler {
+	return core.NewTextHandler(w)
+}
+
+// NewJSONHandler returns the built-in JSON log handler, writing one object
+// per line to w. Set it in [Options.LogHandlers].
+func NewJSONHandler(w io.Writer) slog.Handler {
+	return core.NewJSONHandler(w)
 }

@@ -73,7 +73,9 @@ tel.Logger.Info("started", "workers", 4)
 `tel.Tracer.Start` returns the child context and a `*SpanLogger` bound
 to the new span. The records that `log.Info(...)` calls through it send to
 the collector are tagged with the span's `trace_id` and `span_id` — no need
-to thread the context through every log call. Stdout lines carry no IDs. End the span via `log.Span().End()`.
+to thread the context through every log call. With traces on, the built-in
+text and JSON formats write both IDs on each of those lines too. End the span
+via `log.Span().End()`.
 
 In a function that has `ctx` and `username` and returns nothing:
 
@@ -114,8 +116,7 @@ shutdown, periodic stats) where there is no active span.
 Where the `ctx` you hold already carries a span, pass it to `DebugContext`,
 `VerboseContext`, `InfoContext`, `WarnContext` or `ErrorContext`. The record
 sent to the collector correlates to that span, and you don't start a new one.
-Stdout lines carry no `trace_id` or `span_id`. Use a `SpanLogger`
-instead when the code starts its own span.
+Use a `SpanLogger` instead when the code starts its own span.
 
 An `otelhttp` handler puts a span in the request's `ctx` only when it is
 given this package's tracer provider and propagator; `Init` doesn't set the
@@ -176,16 +177,17 @@ jobs.Add(ctx, 1)
 |------------------------|----------|---------------|--------------------------------------------------------|
 | `ServiceName`          | yes      | —             | Emitted as `service.name` on every signal.             |
 | `ServiceVersion`       | no       | `ReadBuildInfo` → `"unknown"` | Emitted as `service.version`.        |
-| `OTLPEndpoint`         | no       | `""`          | `""` disables OTLP entirely (stdout-only logs, noop traces/metrics). |
+| `OTLPEndpoint`         | no       | `""`          | `""` disables OTLP (logs reach only `LogHandlers`, noop traces/metrics), except for a signal whose exporter override is set. |
 | `Transport`            | no       | `TransportGRPC` | `TransportGRPC` (port 4317) or `TransportHTTP` (port 4318). |
 | `OTLPSecure`           | no       | `false`       | Set `true` to use TLS to the collector.                |
 | `Level`                | no       | `info`        | `error`/`warn`/`info`/`verbose`/`debug` (case-insensitive; `warning` also works). |
 | `TraceSampleRatio`     | no       | `0` (always)  | `0` and `1` → always sample; between them → ratio-based sampling; `Init` rejects any other value. |
 | `MetricExportInterval` | no       | SDK default (60s) | How often metrics are pushed.                      |
 | `LogExporter`          | no       | OTLP              | Override the log exporter (tests, non-OTLP backends). |
+| `LogHandlers`          | no       | plain text on stdout | Where log lines go, and in which format. See [Log outputs](#log-outputs). |
 | `TraceExporter`        | no       | OTLP              | Override the trace exporter.                          |
 | `MetricExporter`       | no       | OTLP              | Override the metric exporter.                         |
-| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, stdout included. Must be safe for concurrent calls. |
+| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, `LogHandlers` included. Must be safe for concurrent calls. |
 
 - `OTLPEndpoint` is `host[:port]` without a scheme: `Init` returns an
   error for a URL such as `http://collector:4318`.
@@ -200,9 +202,46 @@ jobs.Add(ctx, 1)
   `OnError` runs on the goroutine that ended the span, while the processor
   holds its export lock, so ending another span of it there deadlocks.
 
+## Log outputs
+
+With `LogHandlers` empty, every record is written to stdout as plain text.
+Set `LogHandlers` to choose the outputs yourself. Each one is a
+`slog.Handler`: a built-in format writing to any `io.Writer`, or a handler of
+your own.
+
+```go
+tel, err := telemetry.Init(ctx, telemetry.Options{
+	ServiceName: "queue-worker",
+	LogHandlers: []slog.Handler{
+		telemetry.NewJSONHandler(os.Stdout),
+		telemetry.NewTextHandler(logFile), // any io.Writer
+		auditHandler,                      // any slog.Handler
+	},
+})
+```
+
+- A non-empty list replaces the stdout default: nothing is written to stdout
+  unless a handler in the list writes there.
+- The OTLP export is not in the list. It stays on whenever `OTLPEndpoint` or
+  `LogExporter` is set.
+- A record below `Level` reaches no handler. At or above `Level`, a handler's
+  own `Enabled` still decides.
+- One handler failing doesn't stop the others. Its error reaches `OnError`
+  where that is set, and is dropped while another `OnError` call runs.
+- Your own handler receives the `ctx` of the log call. Read the span from it
+  with `trace.SpanContextFromContext` to write trace IDs.
+- `slog.NewJSONHandler` and `slog.NewTextHandler` work as handlers of your
+  own. They write slog's formats, without trace IDs and with `VERBOSE` as
+  `DEBUG+2`. They drop `verbose` and `debug` records unless you set
+  `slog.HandlerOptions.Level`.
+- `Init` returns an error for a `nil` handler.
+
 ## Log format
 
-Stdout always receives plain text, even with OTLP enabled:
+Both built-in formats are fixed by design: neither has an option, so a record
+looks the same in every program that uses the format.
+
+`telemetry.NewTextHandler` writes plain text:
 
 ```
 2026-05-24 14:02:11 [INFO] msg="started" workers=4
@@ -215,8 +254,29 @@ Stdout always receives plain text, even with OTLP enabled:
   bare; every other value is quoted, so a value can never run into the next
   field.
 - Groups become dotted prefixes: `req.id="abc"`.
-- The format is fixed by design — every service using this package looks the
-  same in `kubectl logs`/`docker logs`.
+- A record carries `span_id` and `trace_id` when its `ctx` holds a valid
+  span: it is logged through a `SpanLogger` while traces are on
+  (`OTLPEndpoint` or `TraceExporter` is set), or through a `...Context`
+  method with a `ctx` that holds a span. Both stand in sorted place among
+  the attributes, without a group prefix. A `tel.Logger.Info` call carries
+  neither, since it has no `ctx`.
+
+`telemetry.NewJSONHandler` writes one JSON object per line:
+
+```
+{"time":"2026-05-24T14:02:11Z","level":"INFO","msg":"started","workers":4}
+```
+
+- `time`, `level` and `msg` come first. `time` is RFC 3339 in UTC, and keeps
+  the fraction of a second: up to nine digits, without trailing zeros.
+- The attributes follow under the same keys and in the same order as in
+  plain text, `span_id` and `trace_id` included.
+- Integers, floats and booleans are JSON numbers and booleans. Every other
+  value is a string holding what plain text writes, without its quoting: a
+  duration is `"1.5s"`. `NaN` and infinite floats are strings too.
+- Two attributes with one key give the object that key twice, as
+  `slog.NewJSONHandler` does. So don't name an attribute `time`, `level`,
+  `msg`, `span_id` or `trace_id`.
 
 ### Cost per call
 
@@ -227,17 +287,18 @@ they get.
 
 | Logger                        | ns/op |  B/op | allocs/op |
 |-------------------------------|------:|------:|----------:|
-| plain `slog.TextHandler`      | 1,950 |     0 |         0 |
-| `tel.Logger`, stdout only     | 2,650 |   448 |         9 |
-| `tel.Logger`, stdout and OTLP | 6,260 | 1,281 |        11 |
-| `SpanLogger`, stdout only     | 2,620 |   448 |         9 |
-| `SpanLogger`, stdout and OTLP | 5,690 | 1,281 |        11 |
+| plain `slog.TextHandler`      | 2,450 |     0 |         0 |
+| `tel.Logger`, stdout only     | 3,300 |   480 |        10 |
+| `tel.Logger`, stdout and OTLP | 7,450 | 1,313 |        12 |
+| `SpanLogger`, stdout only     | 3,100 |   480 |        10 |
+| `SpanLogger`, stdout and OTLP | 7,730 | 1,730 |        17 |
 
 The OTLP rows add the record's conversion and its hand-off to the batch
 processor on the caller's goroutine. They leave out wire encoding and
-network I/O, since the exporters discard the batch. The three runs of one
-row differed by up to 28%, so read `tel.Logger` and `SpanLogger` as the same
-cost.
+network I/O, since the exporters discard the batch. In the last row traces
+are on, so each stdout line also carries `span_id` and `trace_id`. The three
+runs of one row differed by up to 39%, so read `tel.Logger` and `SpanLogger`
+as the same time per call.
 
 ## Log levels
 
@@ -306,13 +367,14 @@ Never call these inside library code — they belong in `main`.
 
 ## Behavioural contract
 
-- `OTLPEndpoint == ""` and no exporter overrides: logs print to stdout;
+- `OTLPEndpoint == ""` and no exporter overrides: logs go to `LogHandlers`
+  (by default stdout);
   traces/metrics use noop providers. No exporters are created, no
   goroutines started.
 - `OTLPEndpoint != ""` (or any per-signal exporter override): logs fan
-  out to stdout **and** the configured exporter; a downstream failure on
-  one record does not suppress stdout for that record.
-- `Level` gates both legs: a record below it is neither printed nor
+  out to `LogHandlers` **and** the configured exporter; a downstream failure
+  on one record does not suppress the other outputs for that record.
+- `Level` gates every output: a record below it is neither printed nor
   exported, so a stricter `Level` (say `error`) reduces collector ingest.
 - `tel.Flush(ctx)` runs `ForceFlush` on all enabled providers under the
   caller's `ctx`. Safe to call any number of times.

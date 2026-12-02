@@ -1,6 +1,7 @@
 package core
 
 import (
+	"log/slog"
 	"time"
 
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -31,7 +32,7 @@ func (t Transport) String() string {
 }
 
 // Options configures Init. Only ServiceName is required. OTLPEndpoint being
-// empty disables OTLP entirely — logs still print to stdout, traces and
+// empty disables OTLP entirely — logs still reach LogHandlers, traces and
 // metrics fall through to noop providers. A per-signal exporter override
 // (LogExporter/TraceExporter/MetricExporter) enables that signal even
 // when OTLPEndpoint is empty.
@@ -46,6 +47,14 @@ type Options struct {
 	// Transport / OTLPSecure are ignored for logs.
 	LogExporter sdklog.Exporter
 
+	// LogHandlers are the outputs every log call writes to, in order,
+	// beside the OTLP export. Empty means one: NewTextHandler(os.Stdout).
+	// Use NewTextHandler or NewJSONHandler for a built-in format, or any
+	// slog.Handler of your own. A record below Level reaches no handler; at
+	// or above it, a handler's own Enabled still decides. One handler
+	// failing doesn't stop the others, and its error reaches OnError.
+	LogHandlers []slog.Handler
+
 	// MetricExporter overrides the OTLP metric exporter. Same semantics
 	// as LogExporter.
 	MetricExporter sdkmetric.Exporter
@@ -56,7 +65,7 @@ type Options struct {
 
 	// OnError, if set, receives async errors from the OTel SDK (exporter
 	// failures, dropped batches) and the write errors of each log output,
-	// stdout included. When nil, errors are silently discarded.
+	// LogHandlers included. When nil, errors are silently discarded.
 	//
 	// Setting OnError causes Init to install otel.SetErrorHandler — the
 	// only OTel global Init ever touches, and only on opt-in. The SDK has

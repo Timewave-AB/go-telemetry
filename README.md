@@ -254,6 +254,10 @@ looks the same in every program that uses the format.
   bare; every other value is quoted, so a value can never run into the next
   field.
 - Groups become dotted prefixes: `req.id="abc"`.
+- A key, or a group name in it, is written bare. Where it is empty or holds
+  a space, `=`, `"` or a control character such as a newline, the whole key is
+  quoted like a value: `"a b"="v"`. So a key built from untrusted input can't
+  forge a field or a line. JSON escapes keys already.
 - A record carries `span_id` and `trace_id` when its `ctx` holds a valid
   span: it is logged through a `SpanLogger` while traces are on
   (`OTLPEndpoint` or `TraceExporter` is set), or through a `...Context`

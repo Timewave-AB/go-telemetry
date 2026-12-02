@@ -378,3 +378,47 @@ func TestTextHandlerOmitsAZeroTime(t *testing.T) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
+
+func TestTextHandlerQuotesAKeyThatCouldForgeAFieldOrALine(t *testing.T) {
+	for name, tc := range map[string]struct{ key, want string }{
+		"newline":                {"x\n2026-01-01 00:00:00 [ERROR] msg", `"x\n2026-01-01 00:00:00 [ERROR] msg"`},
+		"space":                  {"a b", `"a b"`},
+		"equals":                 {"a=b", `"a=b"`},
+		"quote":                  {`a"b`, `"a\"b"`},
+		"tab":                    {"a\tb", `"a\tb"`},
+		"empty":                  {"", `""`},
+		"unicode line separator": {"a\u2028b", `"a\u2028b"`},
+		"non-breaking space":     {"a\u00a0b", `"a\u00a0b"`},
+		"invalid UTF-8":          {"a\xffb", `"a\xffb"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, buf := newTextHandlerForTest(t)
+			emit(t, h, LevelInfo, "m", slog.String(tc.key, "v"))
+
+			want := `2026-05-24 14:02:11 [INFO] msg="m" ` + tc.want + `="v"` + "\n"
+			if got := buf.String(); got != want {
+				t.Errorf("got  %q\nwant %q", got, want)
+			}
+		})
+	}
+}
+
+func TestTextHandlerQuotesAGroupNameThatCouldForgeAFieldOrALine(t *testing.T) {
+	h, buf := newTextHandlerForTest(t)
+	emit(t, h.WithGroup("g\nh i"), LevelInfo, "m", slog.String("k", "v"))
+
+	want := `2026-05-24 14:02:11 [INFO] msg="m" "g\nh i.k"="v"` + "\n"
+	if got := buf.String(); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestTextHandlerLeavesOrdinaryKeysUnquoted(t *testing.T) {
+	h, buf := newTextHandlerForTest(t)
+	emit(t, h.WithGroup("req"), LevelInfo, "m", slog.String("id", "a"), slog.String("größe-1_x", "b"))
+
+	want := `2026-05-24 14:02:11 [INFO] msg="m" req.größe-1_x="b" req.id="a"` + "\n"
+	if got := buf.String(); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

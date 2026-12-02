@@ -41,9 +41,8 @@ func renderText(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
 	}
 }
 
-// writeKey writes a key bare unless it could forge a field or a line: it is
-// quoted like a value when it is empty, is not valid UTF-8, or holds a space,
-// `=`, `"` or a character that strconv.IsPrint rejects, such as a newline.
+// writeKey writes a key bare unless it could forge a field or a line, in which
+// case it quotes it like a value.
 func writeKey(b *strings.Builder, key string) {
 	if key != "" && utf8.ValidString(key) && !strings.ContainsFunc(key, isUnsafeKeyRune) {
 		b.WriteString(key)

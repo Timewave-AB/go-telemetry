@@ -99,3 +99,58 @@ Read most (opens and searches):
 - `compose.yml` 1
 - `internal/core/otlp_traces.go` 1
 - `run-tests.sh` 1
+
+## Reading cost, chunk ce39ec2aad9c, finished 2026-12-02T12:49:54Z
+
+87578 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `README.md` 5
+- `internal/core/init.go` 4
+- `internal/core/init_test.go` 4
+- `compose.yml` 2
+- `internal/core/init_globals_probe_test.go` 2
+- `internal/core/options.go` 2
+- `internal/core/otlp_logs.go` 2
+- `internal/core/otlp_traces.go` 2
+- `CHANGELOG.md` 1
+- `internal/core/handler_multi.go` 1
+
+## Reading cost, chunk 95d58b84da7b, finished 2026-12-02T13:14:18Z
+
+75498 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `README.md` 2
+- `docs/decisions.md` 1
+- `go.mod` 1
+- `internal/core/handler_multi.go` 1
+- `internal/core/options.go` 1
+- `todo.md` 1
+
+## Reading cost, chunk 18b5bc3f9b4d, finished 2026-12-02T13:16:25Z
+
+71505 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `README.md` 4
+- `CHANGELOG.md` 1
+- `compose.yml` 1
+- `run-tests.sh` 1
+
+## Reading cost, chunk dbe94f3f4ab2, finished 2026-12-02T13:20:40Z
+
+61804 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `README.md` 2
+- `internal/core/init_test.go` 2
+- `CHANGELOG.md` 1
+- `internal/core/init.go` 1
+- `internal/core/options.go` 1
+- `internal/core/otlp_traces.go` 1
+- `run-tests.sh` 1

@@ -330,7 +330,7 @@ cache and build cache live in a named volume (`go-cache`), so subsequent
 runs are fast.
 
 The image also holds [Gremlins](https://gremlins.dev) and `git`,
-for mutation-testing a branch's changed lines. `AGENTS.md` has the command.
+which the maintainers use to mutation-test a branch's changed lines.
 
 The same script runs in CI on pull requests and pushes to `main`
 (`.github/workflows/test.yml`).

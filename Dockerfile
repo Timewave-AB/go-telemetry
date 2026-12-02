@@ -3,7 +3,8 @@ FROM golang:1.27-alpine
 # gcc + musl-dev are needed for -race (CGO). Gremlins' --diff mode reads git.
 RUN apk --no-cache add gcc git musl-dev
 
-# Gremlins mutation-tests changed lines. Renovate doesn't track this pin.
+# Gremlins mutation-tests changed lines. Bump its version here by hand: Renovate
+# doesn't read a go install line.
 RUN go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0 \
     && go clean -cache -modcache
 

@@ -19,7 +19,6 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 18 | 0.1.0 |  | question | **Reword goal 5 and the Audience so they hold when `LogHandlers` replaces stdout.** | 1 | 2 | 1 | 2 | 1 | 3 by 2 | 4.8 |
 | 17 | 0.1.0 |  | security | **Escape attribute keys and group names in the plain-text log format, so a key can't forge a field or a line.** | 2 | 1 | 3 | 4 | 3 | 1 by 3 | 4.8 |
-| 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
 
 ## Details
 
@@ -46,11 +45,3 @@ Touches:
 - `internal/core/handler_text.go`: `renderText`
 - `internal/core/handler_text_test.go`
 - `README.md`: `## Log format` (small)
-
-### 7. Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.
-
-`renovate.json` automerges only modules at 1.0 or above. Most of the logs stack is still 0.x (`otel/log`, `otelslog`, the `otlplog` exporters), so each OpenTelemetry Go release waits for a person. Partial updates also broke the build once ("Bump otelslog and otlpmetricgrpc so the stack compiles against otel/log v0.22.0"). Put all of `go.opentelemetry.io/**` in one group so they move together, and automerge the group on a green `vet + race` check. Leave cutting the release to a person.
-
-Touches:
-
-- `renovate.json`

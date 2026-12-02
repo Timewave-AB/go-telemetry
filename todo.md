@@ -17,31 +17,13 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 15 | 0.1.0 |  |  | **Say in the README and at `Options.OnError` that OnError may run on several goroutines at once, and at `errorReporter` why an SDK error is never dropped.** | 1 | 2 | 1 | 2 | 1 | code health by 3, 3 by 3 | 15.0 |
 | 7 | 0.1.0 |  |  | **Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.** | 2 | 2 | 2 | 4 | 2 | 2 by 7 | 14.4 |
 | 12 | 0.1.0 |  |  | **Make log outputs pluggable: Options takes a list of writers, with built-in plain text and JSON writers and any custom writer the caller makes.** | 3 | 2 | 2 | 5 | 5 | 1 by 8 | 5.1 |
 | 10 | 0.1.0 | 12 |  | **Write trace_id and span_id in every built-in format for each record logged inside a span.** | 2 | 2 | 2 | 4 | 3 | 1 by 7 | 11.1 |
 | 14 | 0.1.0 |  |  | **Return an error from Init for a TraceSampleRatio below 0 or above 1, and give `sampler` one always-sample branch.** | 1 | 1 | 2 | 2 | 2 | code health by 2, 3 by 2 | 8.3 |
 | 3 | 0.1.0 |  |  | **Drop the Jira ticket ID from the pull request template, as AGENTS.md says.** | 1 | 2 | 1 | 2 | 1 | code health by 2 | 5.2 |
-| 16 | 0.1.0 |  |  | **Format every Go file with gofmt, and fail `./run-tests.sh` on a file gofmt would change.** | 2 | 1 | 1 | 2 | 2 | code health by 2 | 4.4 |
 
 ## Details
-
-### 15. Say in the README and at `Options.OnError` that OnError may run on several goroutines at once, and at `errorReporter` why an SDK error is never dropped.
-
-All four comprehension seats named `errorReporter` in `internal/core/handler_multi.go` as the hardest place at PR #32. Three things are unsaid there:
-
-- whether `OnError` must be safe for concurrent calls. It must: `writeError` calls it on the goroutine that logged, and `sdkError` on the SDK's goroutines.
-- why `sdkError` never drops an error while `writeError` drops one when an `OnError` call is running. Find the reason in the code and the SDK before writing it; don't write that an SDK error can't re-enter `OnError`. The bundle's own providers batch, so their errors arrive on the SDK's goroutines. Yet the handler is the process's one: a provider the caller built with a simple span processor calls `otel.Handle` on the goroutine that ended the span. An `OnError` that ends such a span, whose export fails, re-enters `OnError`, and the counter doesn't stop it. Say that limit where `OnError` is documented. Where it can be closed in a few lines, file that as its own item.
-- that the drop also hits a write error from an unrelated goroutine, which the README says and the code doesn't.
-
-Add the first to the `OnError` row's notes in the README's Configuration section and to the comment on `Options.OnError`, and the other two to the comment on `errorReporter`. Only comments and docs change. Make the place easier to read while there: keep each comment short, and say the rule once.
-
-Touches:
-
-- `internal/core/handler_multi.go`: `errorReporter` (small)
-- `internal/core/options.go`: `Options` (small)
-- `README.md`: `### Configuration` (small)
 
 ### 7. Group every go.opentelemetry.io module into one Renovate update, and automerge it when the tests pass, 0.x modules included.
 
@@ -103,16 +85,3 @@ Touches:
 Touches:
 
 - `.github/pull_request_template.md`
-
-### 16. Format every Go file with gofmt, and fail `./run-tests.sh` on a file gofmt would change.
-
-Today `internal/core/otlp_transport_test.go` and `internal/core/resource.go` are not gofmt-formatted on `main`, and nothing checks it: the `test` service runs only `go vet` and `go test -race`. A stability reviewer found the drift by hand in one chunk's own lines.
-
-Format both files. Then make the `test` service's command fail when `gofmt -l .` prints a file, before `go vet` runs, and name the files in its output. Check it by leaving one file unformatted and seeing `./run-tests.sh` fail on it. The README's Development & testing section says the tests also check formatting.
-
-Touches:
-
-- `compose.yml`: `services.test` (small)
-- `internal/core/otlp_transport_test.go`
-- `internal/core/resource.go`
-- `README.md`: `## Development & testing` (small)

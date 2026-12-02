@@ -9,8 +9,8 @@ import (
 const (
 	LevelDebug   = slog.LevelDebug // -4
 	LevelVerbose = slog.Level(-2)
-	LevelInfo    = slog.LevelInfo // 0
-	LevelWarning = slog.LevelWarn // 4
+	LevelInfo    = slog.LevelInfo  // 0
+	LevelWarning = slog.LevelWarn  // 4
 	LevelError   = slog.LevelError // 8
 )
 

@@ -19,7 +19,10 @@ import (
 // override exporter (a) replaces the OTLP exporter and (b) enables that
 // signal even when OTLPEndpoint is unset.
 
-type fakeSpanExporter struct{ mu sync.Mutex; spans []sdktrace.ReadOnlySpan }
+type fakeSpanExporter struct {
+	mu    sync.Mutex
+	spans []sdktrace.ReadOnlySpan
+}
 
 func (f *fakeSpanExporter) ExportSpans(_ context.Context, s []sdktrace.ReadOnlySpan) error {
 	f.mu.Lock()
@@ -29,7 +32,10 @@ func (f *fakeSpanExporter) ExportSpans(_ context.Context, s []sdktrace.ReadOnlyS
 }
 func (f *fakeSpanExporter) Shutdown(context.Context) error { return nil }
 
-type fakeLogExporter struct{ mu sync.Mutex; n int }
+type fakeLogExporter struct {
+	mu sync.Mutex
+	n  int
+}
 
 func (f *fakeLogExporter) Export(_ context.Context, records []sdklog.Record) error {
 	f.mu.Lock()

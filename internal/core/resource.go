@@ -13,8 +13,8 @@ import (
 func buildResource(serviceName, serviceVersion string) (*resource.Resource, error) {
 	return resource.New(
 		context.Background(),
-		resource.WithHost(),     // host.name
-		resource.WithProcess(),  // process.pid (and friends)
+		resource.WithHost(),    // host.name
+		resource.WithProcess(), // process.pid (and friends)
 		resource.WithAttributes(
 			semconv.ServiceName(serviceName),
 			semconv.ServiceVersion(serviceVersion),

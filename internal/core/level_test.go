@@ -18,11 +18,11 @@ func TestLevelExactValues(t *testing.T) {
 	cases := map[string]struct {
 		got, want slog.Level
 	}{
-		"Error":   {LevelError, slog.LevelError},   // 8
-		"Warning": {LevelWarning, slog.LevelWarn},  // 4
-		"Info":    {LevelInfo, slog.LevelInfo},     // 0
-		"Verbose": {LevelVerbose, slog.Level(-2)},  // -2
-		"Debug":   {LevelDebug, slog.LevelDebug},   // -4
+		"Error":   {LevelError, slog.LevelError},  // 8
+		"Warning": {LevelWarning, slog.LevelWarn}, // 4
+		"Info":    {LevelInfo, slog.LevelInfo},    // 0
+		"Verbose": {LevelVerbose, slog.Level(-2)}, // -2
+		"Debug":   {LevelDebug, slog.LevelDebug},  // -4
 	}
 	for name, c := range cases {
 		if c.got != c.want {
@@ -47,9 +47,9 @@ func TestParseLogLevel(t *testing.T) {
 		{"verbose", LevelVerbose, false},
 		{"VERBOSE", LevelVerbose, false},
 		{"debug", LevelDebug, false},
-		{"", LevelInfo, false},        // empty: silent default
-		{"bogus", LevelInfo, true},    // unknown: stderr warning
-		{"   ", LevelInfo, true},      // whitespace-only is "set but garbage", warn
+		{"", LevelInfo, false},     // empty: silent default
+		{"bogus", LevelInfo, true}, // unknown: stderr warning
+		{"   ", LevelInfo, true},   // whitespace-only is "set but garbage", warn
 	}
 	for _, c := range cases {
 		got, unknown := parseLogLevel(c.in)

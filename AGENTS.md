@@ -1,7 +1,7 @@
 # Working rules for go-telemetry
 
 - Work isn't tracked in Jira: the package isn't used in any project yet. The plan is `todo.md`, a chunk's branch is `item-<ID>`, and commit and pull request titles carry no ticket ID.
-- Run Go only in the Docker test image. `./run-tests.sh` runs `go vet` and `go test -race` there.
+- Run Go only in the Docker test image, as `./run-tests.sh` does.
 - Mutation-test a branch's changed Go lines with Gremlins, which the test image holds. `--prefix` runs Gremlins in that image and mounts the repository's `.git` folder, which a worktree keeps outside its own folder:
 
   ```sh

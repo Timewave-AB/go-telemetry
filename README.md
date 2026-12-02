@@ -185,7 +185,7 @@ jobs.Add(ctx, 1)
 | `LogExporter`          | no       | OTLP              | Override the log exporter (tests, non-OTLP backends). |
 | `TraceExporter`        | no       | OTLP              | Override the trace exporter.                          |
 | `MetricExporter`       | no       | OTLP              | Override the metric exporter.                         |
-| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, stdout included. |
+| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, stdout included. Must be safe for concurrent calls. |
 
 - `OTLPEndpoint` is `host[:port]` without a scheme: `Init` returns an
   error for a URL such as `http://collector:4318`.
@@ -194,7 +194,11 @@ jobs.Add(ctx, 1)
 - Setting a per-signal exporter override enables that signal even when
   `OTLPEndpoint` is empty.
 - `OnError` may log through the same bundle: while any `OnError` call
-  runs, the write errors of other log calls are dropped.
+  runs, the write errors of other log calls are dropped. SDK errors never
+  are, so `OnError` must not end a span of a provider you built with a
+  simple span processor (`sdktrace.WithSyncer`): when its export fails,
+  `OnError` runs on the goroutine that ended the span, while the processor
+  holds its export lock, so ending another span of it there deadlocks.
 
 ## Log format
 
@@ -325,9 +329,9 @@ Everything runs in Docker — no local Go toolchain needed.
 ```
 
 This builds a `golang:1.27-alpine` image, mounts the working tree into
-it, and runs `go vet ./...` followed by `go test -race ./...`. The module
-cache and build cache live in a named volume (`go-cache`), so subsequent
-runs are fast.
+it, and fails, naming each file, if `gofmt -l .` lists one. Otherwise it
+runs `go vet ./...` and `go test -race ./...`. The module cache and build
+cache live in a named volume (`go-cache`), so subsequent runs are fast.
 
 The image also holds [Gremlins](https://gremlins.dev) and `git`,
 which the maintainers use to mutation-test a branch's changed lines.

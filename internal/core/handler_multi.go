@@ -16,9 +16,17 @@ type multiHandler struct {
 
 // errorReporter is the one caller of Options.OnError. It serves the SDK's
 // error handler, and a bundle's logger with every logger derived from it.
+//
+// running guards one loop: onError logs through the bundle, that log call
+// fails, and its write error calls onError again. Only writeError, on the
+// logging goroutine, can recurse that way, so only it drops. sdkError never
+// does: the SDK reports each error once and has no guard of its own, and the
+// bundle's batching providers report on SDK goroutines, never inside onError.
+// A provider the caller built with a simple span processor does report inside
+// onError; Options.OnError documents that limit.
 type errorReporter struct {
 	onError func(error)
-	running atomic.Int32 // the onError calls in progress
+	running atomic.Int32 // the onError calls in progress, on any goroutine
 }
 
 // sdkError hands onError an error from the OTel SDK.
@@ -29,9 +37,9 @@ func (r *errorReporter) sdkError(err error) {
 }
 
 // writeError hands onError a log call's write errors, which slog would
-// otherwise discard, on the logging goroutine. While any onError call runs,
-// the error is dropped instead: that lets onError log through its own
-// bundle without recursing when that log call fails too.
+// otherwise discard. While any onError call runs, the error is dropped: a
+// write error from an unrelated goroutine is lost too, as running can't tell
+// which goroutine called onError.
 func (r *errorReporter) writeError(err error) {
 	if r == nil || err == nil {
 		return

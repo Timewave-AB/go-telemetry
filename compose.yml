@@ -1,7 +1,19 @@
 services:
   test:
     build: .
-    command: sh -c "go vet ./... && go test -race ./..."
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        unformatted=$$(gofmt -l .)
+        if [ -n "$$unformatted" ]; then
+          echo "gofmt would change these files; run gofmt -w on them:" >&2
+          echo "$$unformatted" >&2
+          exit 1
+        fi
+        go vet ./...
+        go test -race ./...
     # The cap fits a mutation run, which needs more memory than go test.
     mem_limit: 4g
     memswap_limit: 4g

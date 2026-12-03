@@ -89,7 +89,8 @@ type Options struct {
 
 	// OTLPEndpoint is the host[:port] of the collector, without a scheme or
 	// a path: Init returns an error for either. An IPv6 host goes in
-	// brackets when it has a port. When the port is omitted, it defaults to
+	// brackets when it has a port, and one with a zone, such as fe80::1%eth0,
+	// isn't supported. When the port is omitted, it defaults to
 	// 4317 for TransportGRPC and 4318 for TransportHTTP. Empty disables OTLP
 	// export.
 	OTLPEndpoint string

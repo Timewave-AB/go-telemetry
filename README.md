@@ -197,8 +197,12 @@ jobs.Add(ctx, 1)
 
 - `OTLPEndpoint` is `host[:port]` without a scheme or a path: `Init` returns
   an error for a URL such as `http://collector:4318`, and for
-  `collector:4318/v1/logs`. An IPv6 address with a zone, such as
-  `fe80::1%eth0`, isn't supported.
+  `collector:4318/v1/logs`. `Init` also returns an error for a value that
+  isn't a valid host and port: an empty host, as in `:4317`, an empty port,
+  as in `collector:`, a port that isn't a number from 1 to 65535, and an IPv6
+  address with a zone, such as `fe80::1%eth0`. A collector behind a URL path,
+  such as a gateway under `/otlp`, needs exporters of your own in
+  `LogExporter`, `TraceExporter` and `MetricExporter`.
 - If `OTLPEndpoint` has no port, the default port for the chosen transport
   is filled in automatically.
 - Setting a per-signal exporter override enables that signal even when
@@ -217,15 +221,15 @@ jobs.Add(ctx, 1)
 ### Environment variables
 
 The OTLP exporters and the SDK read OpenTelemetry's standard environment
-variables. To authenticate to a collector, set its headers there:
+variables. To authenticate to a collector, set `OTEL_EXPORTER_OTLP_HEADERS`:
 
 ```sh
 OTEL_EXPORTER_OTLP_HEADERS="Authorization=Basic%20dXNlcjpwYXNz"
 ```
 
 Headers are comma-separated `key=value` pairs, with each value URL-encoded.
-The exporters report a malformed value with its text, to stderr or `OnError`,
-so a secret in it can reach your logs.
+The exporters report a malformed value with its text to stderr, also when
+`OnError` is set, so a secret in it can reach your logs.
 
 These variables act on the bundle:
 
@@ -246,6 +250,8 @@ These variables act on the bundle:
   and don't change where it goes. Only `OTLPEndpoint` does.
 - `OTEL_EXPORTER_OTLP_INSECURE` and the endpoint variable's scheme don't
   change whether TLS is used. Only `OTLPInsecure` does.
+- `OTEL_EXPORTER_OTLP_PROTOCOL` doesn't choose between gRPC and HTTP. Only
+  `Transport` does.
 - `OTEL_TRACES_SAMPLER` isn't read. `TraceSampleRatio` sets the sampler.
 - `OTEL_SERVICE_NAME` never replaces `ServiceName`.
 
@@ -283,8 +289,8 @@ tel, err := telemetry.Init(ctx, telemetry.Options{
   `slog.HandlerOptions.Level`.
 - `Init` returns an error for a `nil` handler.
 - The built-in handlers write synchronously: a writer that blocks, such as a
-  stalled stdout, blocks every goroutine that logs. Wrap the writer if that
-  matters to your program.
+  stalled stdout, blocks every goroutine that logs. Where that matters to
+  your program, wrap the writer in one that buffers or drops.
 
 ## Log format
 
@@ -465,4 +471,6 @@ The release workflow tags a version only when `CHANGELOG.md` holds a
 heading for it, such as `## 0.1.0`. Before a release, rename
 `## Unreleased` to that heading on `main` and add an empty
 `## Unreleased` above it. A patch release whose section holds a
-**Breaking:** entry is refused.
+**Breaking:** entry is refused, and so is a minor release from v1.0.0 on.
+When a run fails after it pushed the tag, don't run it again: create the
+release by hand with `gh release create <tag> --generate-notes --title <tag>`.

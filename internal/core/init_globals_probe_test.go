@@ -12,7 +12,7 @@ import (
 	traceapi "go.opentelemetry.io/otel/trace"
 )
 
-// Probes used by init_test.go to verify Init never touches OTel globals.
+// Probes that tests use to verify Init never touches OTel globals.
 func getDefaultTracerProvider() traceapi.TracerProvider   { return otel.GetTracerProvider() }
 func getDefaultMeterProvider() metricapi.MeterProvider    { return otel.GetMeterProvider() }
 func getDefaultPropagator() propagation.TextMapPropagator { return otel.GetTextMapPropagator() }

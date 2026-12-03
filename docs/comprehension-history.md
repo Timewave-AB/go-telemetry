@@ -94,3 +94,104 @@ Inherited architect, would restructure first:
 - Shape: `internal/core/bundle.go:52` `Telemetry.OTel`: OTel() names two things, the provider handles here and a raw tracer on Tracer; warn and warning both exist
 - Self-sufficiency: `internal/core/handler_text.go:67` `textHandler.Handle`: writes under a mutex every derived handler shares, so a stalled stdout stalls every logging goroutine, unmarked
 - Self-sufficiency: `.github/pull_request_template.md:1` "TW-XXXX": asks for a ticket title that AGENTS.md says titles don't carry
+
+## 2026-12-03T09:01:02Z, PR #45 at 156c575
+
+| Seat | Navigation | Locality | Shape | Self-sufficiency | Overall |
+|---|---|---|---|---|---|
+| Junior A | 8 | 7 | 8 | 7 | 7 |
+| Mid A | 8 | 7 | 8 | 7 | 7 |
+| Maintainability senior | 8 | 7 | 8 | 8 | 8 |
+| Inherited architect | 8 | 7 | 7 | 8 | 7 |
+| Mean | 8.00 | 7.00 | 7.75 | 7.50 | 7.25 |
+
+Junior A, hardest first:
+
+- Locality, Self-sufficiency: `internal/core/handler_multi.go:29` errorReporter: one cross-goroutine counter with different drop rules for two paths, safe only given SDK goroutine behaviour and a deadlock limit written down in options.go.
+- Self-sufficiency: `internal/core/otlp_logs.go:62` severityFor: copies a level offset from the otelslog bridge that this repo cannot show or explain.
+- Self-sufficiency: `internal/core/otlp_logs.go:34` levelProcessor: two gates that must agree, for a reason only a comment about the bridge's call pattern supports.
+- Shape: `internal/core/handler_builtin.go:97` appendAttr: four slog contract rules plus an aliasing copy packed into one recursive function.
+- Locality: `internal/core/handler_multi.go:68` multiHandler.Handle: calls a method on a possibly nil reporter, which only works because of a nil check inside writeError.
+- Shape: `internal/core/tracer.go:51` SpanLogger: the doc says correlation goes through the otelslog bridge and that it is independent of Logger, both only partly true.
+
+Mid A, hardest first:
+
+- Locality, Self-sufficiency: `internal/core/handler_multi.go:29` errorReporter: an asymmetric re-entry guard on a cross-goroutine counter whose correctness depends on SDK goroutine behaviour and a deadlock limit documented in `options.go`.
+- Self-sufficiency: `internal/core/otlp_logs.go:34` levelProcessor: why a second level gate exists past `multiHandler` (direct `OTel().LoggerProvider` emitters) is stated only in a test.
+- Locality: `internal/core/handler_builtin.go:37` builtinHandler.Handle: a mutex shared across derived handlers is held during the write, so a stalled writer blocks every logging goroutine.
+- Locality: `internal/core/handler_builtin.go:97` appendAttr: recursive flattening whose slice copy guards against aliasing a `groups` slice shared across goroutines elsewhere.
+- Locality: `internal/core/init.go:27` Init: order-dependent setup (`logsOn` decided once, providers before logger, `sync.Once` used up on the failure path).
+- Shape: `internal/core/tracer.go:56` SpanLogger: the doc credits correlation solely to the otelslog bridge and calls it "a Logger", both now partly untrue.
+
+Maintainability senior, hardest first:
+
+- Locality, Self-sufficiency: `internal/core/handler_multi.go:29` errorReporter: one atomic counter serves two callers with different drop rules across goroutines, and its deadlock limit is documented in `Options.OnError` instead.
+- Self-sufficiency, Locality: `internal/core/otlp_logs.go:34` levelProcessor: a second level gate whose reason for existing beside `multiHandler`'s is never stated, tied to an internal offset in the bridge.
+- Shape: `internal/core/handler_builtin.go:97` appendAttr: a recursive function holding four slog contract rules and a slice-aliasing hazard at once.
+- Locality: `internal/core/init.go:27` Init: steps depend on order, and `logsOn` is decided apart from the other two signals.
+- Locality: `internal/core/handler_json.go:49` writeJSONValue: a switch that must mirror `writeValue` in `handler_text.go:61`, with nothing in the code enforcing it.
+- Shape: `internal/core/tracer.go:51` SpanLogger: the doc credits correlation to the otelslog bridge alone, which is now half true.
+- Navigation: `internal/core/handler_multi.go:68` multiHandler.Handle: calls a reporter that may be nil, safe only through `writeError`'s nil-receiver check, and the OTLP output's position is set elsewhere.
+
+Inherited architect, would restructure first:
+
+- Navigation, Shape: `internal/core/handler_multi.go:29` errorReporter: OnError's only caller sits in a file named for fan-out, while `on_error_test.go` has no matching source file.
+- Locality: `internal/core/handler_multi.go:45` writeError: a process-wide atomic counter drops write errors from unrelated goroutines while any OnError call runs.
+- Self-sufficiency, Locality: `internal/core/handler_builtin.go:37` builtinHandler.Handle: the mutex held across the write (line 60) lets a stalled stdout block every logging goroutine, against README goal 5.
+- Locality: `internal/core/otlp_logs.go:62` severityFor: copies the otelslog bridge's level offset by hand, guarded only by a test, and is one of three level gates spread across two files.
+- Shape: `internal/core/otlp_exporter_config.go:13` exporterOptions: the function-per-option generic signature means each new collector option touches 6 call sites in 3 files.
+- Locality: `internal/core/handler_json.go:49` writeJSONValue: repeats `writeValue` (`handler_text.go:61`) kind by kind, kept in sync only by a comment.
+- Shape: `internal/core/tracer.go:51` SpanLogger: the doc says it is a Logger and independent of Logger, and credits only the bridge with correlation that the built-in handlers also do.
+- Locality: `internal/core/init.go:61` Init (SetErrorHandler): a global error handler where the last Init wins silently sends one bundle's SDK errors to another bundle's OnError.
+- Navigation: `internal/core/handler_multi.go:68` multiHandler.Handle: no panic recovery around caller handlers, and nothing says whether that is intended.
+
+## 2026-12-03T09:03:45Z, PR #45 rerun at 156c575
+
+| Seat | Navigation | Locality | Shape | Self-sufficiency | Overall |
+|---|---|---|---|---|---|
+| Junior A | 7.5 | 6.5 | 7 | 7.5 | 7 |
+| Mid A | 8 | 7 | 8 | 7 | 7.5 |
+| Maintainability senior | 8 | 7 | 7.5 | 7 | 7.5 |
+| Inherited architect | 7.5 | 7 | 7 | 7.5 | 7.5 |
+| Mean | 7.75 | 6.88 | 7.38 | 7.25 | 7.38 |
+
+Junior A, hardest first:
+
+- Locality, Navigation: `internal/core/handler_multi.go:45` errorReporter.writeError: one atomic counter shared by every goroutine and two entry points, only one of which drops errors, in a file named for fan-out.
+- Self-sufficiency, Locality: `internal/core/otlp_logs.go:34` levelProcessor: nothing says why this gate is needed beside `multiHandler`'s, and `severityFor` copies an offset from another library.
+- Shape: `internal/core/handler_builtin.go:97` appendAttr: recursion with four slog edge cases and a slice-aliasing copy in a few lines.
+- Locality: `internal/core/init.go:27` Init: the order of its steps matters and is mostly unstated, and `logsOn` is decided apart from traces and metrics.
+- Locality: `internal/core/handler_builtin.go:37` builtinHandler.Handle: writes under a mutex every derived handler shares, understood only through `clone` and `newBuiltinHandler`.
+- Navigation: `internal/core/handler_multi.go:68` multiHandler.Handle: OTLP comes last only because `buildSlog` in `init.go:129` orders the list, which is stated there and not here.
+- Shape: `internal/core/tracer.go:51` SpanLogger: the doc credits correlation to the otelslog bridge, though the built-in handlers also read the span from ctx.
+
+Mid A, hardest first:
+
+- Locality: `internal/core/handler_multi.go:29` errorReporter: one counter shared by two paths that behave differently, with the decrement deferred before the increment is checked.
+- Self-sufficiency, Navigation: `internal/core/otlp_logs.go:34` levelProcessor: a second level gate whose reason is stated nowhere, with `severityFor` at `:62` depending on an offset copied from the bridge.
+- Self-sufficiency: `internal/core/options.go:66` Options.OnError: the deadlock warning makes sense only with knowledge of the OTel SDK's process-wide error handler and the simple processor's lock.
+- Locality: `internal/core/handler_builtin.go:37` builtinHandler.Handle: trace IDs are sorted in among the attributes, and the mutex is held during the write.
+- Locality: `internal/core/init.go:27` Init: logs are switched in `Init` and the other signals in `startProviders`, and errors raised during startup don't reach `OnError`.
+- Shape, Self-sufficiency: `internal/core/tracer.go:51` SpanLogger: the doc says it is a Logger and credits the bridge, while the type is separate and writes no IDs with traces off, which only the README says.
+- Shape: `internal/core/handler_builtin.go:97` appendAttr: dense recursion that resolves, inlines keyless groups and copies `groups` against aliasing.
+
+Maintainability senior, hardest first:
+
+- Locality, Navigation: `internal/core/handler_multi.go:29` errorReporter: one atomic counter shared by two entry points of which one checks it, with the deadlock caveat documented on `Options.OnError`, in a file whose name doesn't say it holds this.
+- Self-sufficiency: `internal/core/otlp_logs.go:31` levelProcessor: the reason for a second gate is only in a test, and `severityFor` at `:62` copies the bridge's offset.
+- Locality: `internal/core/init.go:129` buildSlog: the `Level` gate holds only because four places in three files work together, with no single owner.
+- Shape: `internal/core/handler_builtin.go:97` appendAttr: recursive flattening whose defensive copy looks like a no-op without its comment.
+- Locality: `internal/core/init.go:27` Init: order-dependent steps, with `logsOn` decided apart from the trace and metric decisions in `startProviders`.
+- Shape: `internal/core/tracer.go:51` SpanLogger: the doc credits the otelslog bridge alone and calls the type independent of Logger while it shares Logger's slog logger.
+- Shape: `internal/core/otlp_exporter_config.go:33` resolveOTLPEndpoint: three host forms must be traced by hand to trust the bracket trimming.
+
+Inherited architect, would restructure first:
+
+- Navigation: `internal/core/handler_multi.go:29` errorReporter: the single caller of OnError, with its concurrency guard, sits in a file named for fan-out.
+- Self-sufficiency, Locality: `internal/core/otlp_logs.go:34` levelProcessor: a second level gate after `multiHandler.Handle`'s, and nothing says why the first isn't enough.
+- Locality: `internal/core/handler_json.go:49` writeJSONValue: repeats `writeValue` (`handler_text.go:61`) kind by kind, kept in step only by a comment.
+- Shape: `internal/core/tracer.go:51` SpanLogger: the doc calls it a Logger and independent of Logger, credits only the bridge with correlation, and the type sits apart from `Logger`.
+- Locality: `internal/core/otlp_logs.go:62` severityFor: adding a level touches `parseLogLevel`, `levelName` and the bridge offset this depends on.
+- Shape: `internal/core/otlp_exporter_config.go:13` exporterOptions: a new collector option touches all six call sites in the three `otlp_*.go` files.
+- Locality: `internal/core/init.go:61` Init (SetErrorHandler): a process-wide error handler where the last Init wins.
+- Navigation: `internal/core/handler_multi.go:68` multiHandler.Handle: a panicking caller-supplied handler isn't recovered, and nothing says whether that is deliberate.

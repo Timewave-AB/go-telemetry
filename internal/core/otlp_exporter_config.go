@@ -4,12 +4,15 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
 // exporterEndpoint is the one place that turns Options into the URL an OTLP
-// exporter sends to. Its scheme decides TLS, so no OTEL_EXPORTER_OTLP_*
-// variable can. path is the signal's OTLP/HTTP path, which gRPC ignores.
+// exporter sends to. Its scheme turns TLS on or off whatever
+// OTEL_EXPORTER_OTLP_INSECURE or the endpoint variable says. exporterOptions
+// handles the certificate variables. path is the signal's OTLP/HTTP path,
+// which gRPC ignores.
 func exporterEndpoint(opts Options, path string) string {
 	scheme := "https"
 	if opts.OTLPInsecure {
@@ -18,8 +21,9 @@ func exporterEndpoint(opts Options, path string) string {
 	return scheme + "://" + resolveOTLPEndpoint(opts.OTLPEndpoint, opts.Transport) + path
 }
 
-// exporterOptions adds what keeps a certificate variable from bringing TLS
-// back under OTLPInsecure: noTLS is the exporter's option that drops it.
+// exporterOptions returns an exporter's connection options. Under OTLPInsecure
+// it adds noTLS, the exporter's option that clears the TLS config, since a
+// certificate variable would otherwise turn TLS back on.
 func exporterOptions[O any](opts Options, path string, endpointURL func(string) O, noTLS O) []O {
 	out := []O{endpointURL(exporterEndpoint(opts, path))}
 	if opts.OTLPInsecure {
@@ -28,11 +32,15 @@ func exporterOptions[O any](opts Options, path string, endpointURL func(string) 
 	return out
 }
 
-// validateOTLPEndpoint refuses a URL and a path: resolveOTLPEndpoint would read
-// "http://collector" as host "http" with a port. The errors leave the value
-// out, since a URL or a path may hold a secret.
+// validateOTLPEndpoint refuses a URL, a path, and a value that isn't a host
+// and port: resolveOTLPEndpoint would read "http://collector" as host "http"
+// with a port. The errors leave the value out, since a URL or a path may hold
+// a secret.
 func validateOTLPEndpoint(opts Options) error {
 	endpoint := opts.OTLPEndpoint
+	if endpoint == "" {
+		return nil
+	}
 	if strings.Contains(endpoint, "://") {
 		return errors.New("telemetry: OTLPEndpoint must be host[:port], without a scheme such as http://")
 	}
@@ -43,6 +51,11 @@ func validateOTLPEndpoint(opts Options) error {
 	// variables would then decide the address and TLS.
 	u, err := url.Parse(exporterEndpoint(opts, ""))
 	if err != nil || u.Host != resolveOTLPEndpoint(endpoint, opts.Transport) {
+		return errors.New("telemetry: OTLPEndpoint is not a valid host[:port]")
+	}
+	// The resolved endpoint always holds a port, so an empty one fails here too.
+	port, portErr := strconv.ParseUint(u.Port(), 10, 16)
+	if u.Hostname() == "" || portErr != nil || port == 0 {
 		return errors.New("telemetry: OTLPEndpoint is not a valid host[:port]")
 	}
 	return nil

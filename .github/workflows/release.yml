@@ -35,7 +35,7 @@ jobs:
       - name: Run tests
         run: ./run-tests.sh
 
-  # needs: test, so a run from another branch or with failing tests tags nothing.
+  # needs: test, so a run from another branch or with failing tests doesn't tag anything.
   release:
     needs: test
     runs-on: ubuntu-24.04
@@ -54,6 +54,7 @@ jobs:
           latest=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
           latest=${latest:-v0.0.0}
           echo "Latest tag: $latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
           IFS='.' read -r major minor patch <<< "${latest#v}"
           case "${{ inputs.bump }}" in
@@ -67,22 +68,31 @@ jobs:
           echo "new_tag=$new_tag" >> "$GITHUB_OUTPUT"
           echo "major=$major" >> "$GITHUB_OUTPUT"
 
-      # A release's entries sit under its own heading, and a patch release must not break its users.
+      # A release's entries sit under its own heading, and only a minor release before v1.0.0 or a major one may break its users.
       - name: Require the changelog's heading for this version
         env:
           NEW_TAG: ${{ steps.bump.outputs.new_tag }}
+          LATEST: ${{ steps.bump.outputs.latest }}
           BUMP: ${{ inputs.bump }}
         run: |
           set -euo pipefail
           heading="## ${NEW_TAG#v}"
           if ! grep -qxF "$heading" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no '$heading' heading: on main, rename '## Unreleased' to it, add an empty '## Unreleased' above, and run the release again"
+            # A run that failed after pushing its tag leaves the tag without a release, and the next run lands here.
+            if [ "$LATEST" != v0.0.0 ]; then
+              echo "::error::If the tag $LATEST has no GitHub release, don't rename anything: create the release by hand with: gh release create $LATEST --generate-notes --title $LATEST"
+            fi
             exit 1
           fi
           entries=$(awk -v heading="$heading" '/^## /{on = ($0 == heading)} on' CHANGELOG.md)
-          if [ "$BUMP" = patch ] && grep -q '^- \*\*Breaking:\*\*' <<< "$entries"; then
-            echo "::error::CHANGELOG.md has a **Breaking:** entry under '$heading': a patch release must not break its users, so name the heading for a minor bump, or a major one from v1.0.0 on, and run the release with that bump"
-            exit 1
+          latest_major=${LATEST#v}
+          latest_major=${latest_major%%.*}
+          if [ "$BUMP" = patch ] || { [ "$BUMP" = minor ] && [ "$latest_major" -ge 1 ]; }; then
+            if grep -q '^- \*\*Breaking:\*\*' <<< "$entries"; then
+              echo "::error::CHANGELOG.md has a **Breaking:** entry under '$heading': a $BUMP release from $LATEST must not break its users. Rename the heading to the next major version, or before v1.0.0 to the next minor version, and run the release with that bump"
+              exit 1
+            fi
           fi
 
       # v2+ modules need a /vN suffix in the go.mod module path.

@@ -88,11 +88,13 @@ type Options struct {
 	OnError func(error)
 
 	// OTLPEndpoint is the host[:port] of the collector, without a scheme or
-	// a path: Init returns an error for either. An IPv6 host goes in
-	// brackets when it has a port, and one with a zone, such as fe80::1%eth0,
-	// isn't supported. When the port is omitted, it defaults to
-	// 4317 for TransportGRPC and 4318 for TransportHTTP. Empty disables OTLP
-	// export.
+	// a path: Init returns an error for either. Init also returns an error
+	// for a value that isn't a valid host and port: an empty host, as in
+	// ":4317", an empty port, as in "collector:", a port that isn't a number
+	// from 1 to 65535, and an IPv6 address with a zone, such as fe80::1%eth0.
+	// An IPv6 host goes in brackets when it has a port. When the port is
+	// omitted, it defaults to 4317 for TransportGRPC and 4318 for
+	// TransportHTTP. Empty disables OTLP export.
 	OTLPEndpoint string
 
 	// OTLPInsecure sends to the collector without TLS, as a collector on

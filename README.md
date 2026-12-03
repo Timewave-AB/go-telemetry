@@ -60,6 +60,7 @@ ctx := context.Background()
 tel, err := telemetry.Init(ctx, telemetry.Options{
 	Level:          "info",
 	OTLPEndpoint:   "otel-collector:4317", // empty disables OTLP entirely
+	OTLPInsecure:   false,                 // TLS; set true for a collector without TLS, such as a local one
 	ServiceName:    "queue-worker",
 	ServiceVersion: "",                      // empty → debug.ReadBuildInfo()
 	Transport:      telemetry.TransportGRPC, // default; or TransportHTTP
@@ -222,6 +223,8 @@ OTEL_EXPORTER_OTLP_HEADERS="Authorization=Basic%20dXNlcjpwYXNz"
 ```
 
 Headers are comma-separated `key=value` pairs, with each value URL-encoded.
+The exporters report a malformed value with its text, to stderr or `OnError`,
+so a secret in it can reach your logs.
 
 These variables act on the bundle:
 
@@ -456,3 +459,9 @@ which the maintainers use to mutation-test a branch's changed lines.
 The same script runs in CI on pull requests and pushes to `main`
 (`.github/workflows/test.yml`), and before a release is tagged
 (`.github/workflows/release.yml`).
+
+The release workflow tags a version only when `CHANGELOG.md` holds a
+heading for it, such as `## 0.1.0`. Before a release, rename
+`## Unreleased` to that heading on `main` and add an empty
+`## Unreleased` above it. A patch release whose section holds a
+**Breaking:** entry is refused.

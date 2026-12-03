@@ -95,7 +95,8 @@ type Options struct {
 	OTLPEndpoint string
 
 	// OTLPInsecure sends to the collector without TLS, as a collector on
-	// localhost or in the same pod usually expects. The zero value uses TLS.
+	// localhost or in the same pod usually expects. The zero value uses TLS,
+	// so that an Options that leaves this out is safe.
 	OTLPInsecure bool
 
 	// ServiceName is required.

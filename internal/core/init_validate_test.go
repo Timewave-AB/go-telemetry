@@ -118,3 +118,21 @@ func TestInitRejectsOTLPEndpointWithPath(t *testing.T) {
 		})
 	}
 }
+
+// An endpoint the exporters can't parse would leave the address and TLS to
+// the OTEL_EXPORTER_OTLP_* variables.
+func TestInitRejectsOTLPEndpointThatIsNoHostAndPort(t *testing.T) {
+	for _, endpoint := range []string{"collector:abc", "col lector", "collector\n", "fe80::1%eth0", "user:pw@collector", "collector?x"} {
+		t.Run(endpoint, func(t *testing.T) {
+			opts := baseOpts()
+			opts.OTLPEndpoint = endpoint
+			_, err := Init(context.Background(), opts)
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if want := "telemetry: OTLPEndpoint is not a valid host[:port]"; err.Error() != want {
+				t.Errorf("error = %q, want %q", err, want)
+			}
+		})
+	}
+}

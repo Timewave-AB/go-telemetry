@@ -9,6 +9,7 @@ import (
 	logsapi "go.opentelemetry.io/otel/log"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/sdk/resource"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource, level slog.Level) (*sdklog.LoggerProvider, error) {
@@ -70,7 +71,7 @@ func newLogExporter(ctx context.Context, opts Options) (sdklog.Exporter, error) 
 		return opts.LogExporter, nil
 	}
 	if opts.Transport == TransportHTTP {
-		return otlploghttp.New(ctx, otlploghttp.WithEndpointURL(exporterEndpoint(opts, "/v1/logs")))
+		return otlploghttp.New(ctx, exporterOptions(opts, "/v1/logs", otlploghttp.WithEndpointURL, otlploghttp.WithTLSClientConfig(nil))...)
 	}
-	return otlploggrpc.New(ctx, otlploggrpc.WithEndpointURL(exporterEndpoint(opts, "/v1/logs")))
+	return otlploggrpc.New(ctx, exporterOptions(opts, "/v1/logs", otlploggrpc.WithEndpointURL, otlploggrpc.WithTLSCredentials(insecure.NewCredentials()))...)
 }

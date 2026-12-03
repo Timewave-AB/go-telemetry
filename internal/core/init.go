@@ -96,7 +96,7 @@ func validate(opts Options) (slog.Level, error) {
 	if opts.MetricExportInterval < 0 {
 		return 0, fmt.Errorf("telemetry: MetricExportInterval %v is negative", opts.MetricExportInterval)
 	}
-	if err := validateOTLPEndpoint(opts.OTLPEndpoint); err != nil {
+	if err := validateOTLPEndpoint(opts); err != nil {
 		return 0, err
 	}
 	return parseLogLevel(opts.Level)

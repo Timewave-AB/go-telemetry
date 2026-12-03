@@ -46,7 +46,7 @@ func initWith(ctx context.Context, opts Options, detectors ...resource.Option) (
 		tracerProvider: tracenoop.NewTracerProvider(),
 	}
 	// Whether logs go to OTLP is decided here and nowhere else: it picks
-	// the provider below and tells buildSlog to add the OTLP export.
+	// the provider below and tells logOutputs to add the OTLP export.
 	logsOn := signalOn(opts, opts.LogExporter != nil)
 	if err := tel.startProviders(ctx, opts, res, level, logsOn); err != nil {
 		_ = tel.started.shutdown(ctx)
@@ -59,12 +59,15 @@ func initWith(ctx context.Context, opts Options, detectors ...resource.Option) (
 		reporter = &errorReporter{onError: opts.OnError}
 		otel.SetErrorHandler(otel.ErrorHandlerFunc(reporter.sdkError))
 	}
-	tel.Logger = newLogger(buildSlog(opts, level, tel.loggerProvider, logsOn, reporter))
+	outputs := logOutputs(opts, tel.loggerProvider, logsOn)
+	tel.Logger = newLogger(slog.New(&multiHandler{level: level, handlers: outputs, reporter: reporter}))
 	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
 
-	// Logged, not sent to OnError: OnError may use the bundle, which the caller doesn't hold yet.
+	// Logged with no reporter, so not even a failed write of it calls OnError:
+	// OnError may use the bundle, which the caller doesn't hold yet.
 	if resErr != nil {
-		tel.Logger.WarnContext(ctx, "telemetry: resource attributes missing", "error", resErr)
+		unreported := slog.New(&multiHandler{level: level, handlers: outputs})
+		unreported.WarnContext(ctx, "telemetry: resource attributes missing", "error", resErr)
 	}
 	return tel, nil
 }
@@ -129,11 +132,10 @@ func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resou
 	return nil
 }
 
-// buildSlog returns the logger behind every log call. Its outputs are
-// opts.LogHandlers, or plain text on stdout when there are none. The OTLP
-// export is added last when logsOn, so every other output has the record
-// before OTLP sees it. reporter, if non-nil, receives each output's write errors.
-func buildSlog(opts Options, level slog.Level, lp logsapi.LoggerProvider, logsOn bool, reporter *errorReporter) *slog.Logger {
+// logOutputs returns the outputs behind every log call: opts.LogHandlers, or
+// plain text on stdout when there are none. The OTLP export is added last
+// when logsOn, so every other output has the record before OTLP sees it.
+func logOutputs(opts Options, lp logsapi.LoggerProvider, logsOn bool) []slog.Handler {
 	outputs := append([]slog.Handler{}, opts.LogHandlers...)
 	if len(outputs) == 0 {
 		outputs = append(outputs, NewTextHandler(os.Stdout))
@@ -141,7 +143,7 @@ func buildSlog(opts Options, level slog.Level, lp logsapi.LoggerProvider, logsOn
 	if logsOn {
 		outputs = append(outputs, otelslog.NewHandler(opts.ServiceName, otelslog.WithLoggerProvider(lp)))
 	}
-	return slog.New(&multiHandler{level: level, handlers: outputs, reporter: reporter})
+	return outputs
 }
 
 // resolveServiceVersion prefers the explicit value; falls back to

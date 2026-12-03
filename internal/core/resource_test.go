@@ -96,6 +96,32 @@ func TestInitLogsAFailedResourceDetectorOnceAtWarn(t *testing.T) {
 	}
 }
 
+func TestFailedWriteOfTheResourceWarningNeverCallsOnError(t *testing.T) {
+	var tel *Telemetry
+	calls := 0
+	opts := baseOpts()
+	opts.LogHandlers = failingLogs()
+	opts.OnError = func(error) {
+		calls++
+		tel.Logger.Error("reporting a write error")
+	}
+	defer restoreDefaultOtelErrorHandler()
+	tel, err := initWith(context.Background(), opts, resource.WithDetectors(failingDetector{errors.New("user: unknown userid 12345")}))
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	if calls != 0 {
+		t.Errorf("OnError ran %d times inside Init, want 0", calls)
+	}
+
+	tel.Logger.Info("lost line")
+	if calls != 1 {
+		t.Errorf("OnError ran %d times, want 1: the write error of a log call made after Init", calls)
+	}
+}
+
 func TestInitLogsNoWarningWhenEveryDetectorSucceeds(t *testing.T) {
 	var out bytes.Buffer
 	opts := baseOpts()

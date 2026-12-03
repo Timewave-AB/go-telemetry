@@ -198,7 +198,8 @@ jobs.Add(ctx, 1)
   `OTLPEndpoint` is empty.
 - When `Init` can't detect a resource attribute, such as `process.owner` for
   a user without a passwd entry, it still returns a working bundle. It logs
-  the error once through the bundle's logger, at `warn`.
+  the error once to the bundle's log outputs, at `warn`. A failed write of
+  that one record doesn't call `OnError`.
 - `OnError` may log through the same bundle: while any `OnError` call
   runs, the write errors of other log calls are dropped. SDK errors never
   are, so `OnError` must not end a span of a provider you built with a

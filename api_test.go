@@ -81,7 +81,7 @@ func TestPublicAPISurface(t *testing.T) {
 		telemetry.LevelDebug,
 		telemetry.LevelVerbose,
 		telemetry.LevelInfo,
-		telemetry.LevelWarning,
+		telemetry.LevelWarn,
 		telemetry.LevelError,
 	}
 	if len(levels) != 5 {

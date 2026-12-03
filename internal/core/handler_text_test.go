@@ -49,7 +49,7 @@ func TestTextHandlerAllLevels(t *testing.T) {
 		want string
 	}{
 		{LevelError, "ERROR"},
-		{LevelWarning, "WARN"},
+		{LevelWarn, "WARN"},
 		{LevelInfo, "INFO"},
 		{LevelVerbose, "VERBOSE"},
 		{LevelDebug, "DEBUG"},

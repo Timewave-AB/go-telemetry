@@ -12,3 +12,6 @@
 - Add `DebugContext`, `VerboseContext`, `InfoContext`, `WarnContext` and `ErrorContext` to `Logger`, so a record logged with a request's context correlates to the span in it.
 - Fix a data race in the stdout log handler: lines from goroutines logging at once no longer interleave, and a record no longer prints another goroutine's group prefix.
 - Document `warn` as the spelling of the warning level throughout the README, and that `Level` also accepts `warning`.
+- `Init` returns an error for an unknown `Level`, where it used to write a warning to stderr and log at `info`. An empty `Level` still means `info`.
+- Renamed the constant `telemetry.LevelWarning` to `telemetry.LevelWarn`, as `slog` spells it. The README's "Log levels" now lists the five level constants.
+- `Init` no longer fails when it can't detect a resource attribute, such as `process.owner` in a container whose user has no passwd entry. The bundle works without that attribute, and logs the error once at `warn`.

@@ -37,7 +37,7 @@ const (
 	LevelDebug   = core.LevelDebug
 	LevelVerbose = core.LevelVerbose
 	LevelInfo    = core.LevelInfo
-	LevelWarning = core.LevelWarning
+	LevelWarn    = core.LevelWarn
 	LevelError   = core.LevelError
 )
 

@@ -196,6 +196,9 @@ jobs.Add(ctx, 1)
   is filled in automatically.
 - Setting a per-signal exporter override enables that signal even when
   `OTLPEndpoint` is empty.
+- When `Init` can't detect a resource attribute, such as `process.owner` for
+  a user without a passwd entry, it still returns a working bundle. It logs
+  the error once through the bundle's logger, at `warn`.
 - `OnError` may log through the same bundle: while any `OnError` call
   runs, the write errors of other log calls are dropped. SDK errors never
   are, so `OnError` must not end a span of a provider you built with a
@@ -311,16 +314,19 @@ as the same time per call.
 
 Five levels in slog's "higher value = more important" ordering:
 
-| Name      | slog.Level |
-|-----------|-----------:|
-| `error`   | 8          |
-| `warn`    | 4          |
-| `info`    | 0          |
-| `verbose` | -2         |
-| `debug`   | -4         |
+| Name      | Constant                 | slog.Level |
+|-----------|--------------------------|-----------:|
+| `error`   | `telemetry.LevelError`   | 8          |
+| `warn`    | `telemetry.LevelWarn`    | 4          |
+| `info`    | `telemetry.LevelInfo`    | 0          |
+| `verbose` | `telemetry.LevelVerbose` | -2         |
+| `debug`   | `telemetry.LevelDebug`   | -4         |
 
-Empty `Level` defaults to `info` silently; an unknown value emits one
-stderr warning and falls back to `info`.
+`Level` takes a name, in any letter case; `warning` also works. Empty means
+`info`. `Init` returns an error for any other value.
+
+The constants are `slog.Level` values, for code that takes one: a handler of
+your own, or `tel.Logger.Slog().Log(ctx, telemetry.LevelVerbose, "msg")`.
 
 ## No OTel globals
 
@@ -406,4 +412,5 @@ The image also holds [Gremlins](https://gremlins.dev) and `git`,
 which the maintainers use to mutation-test a branch's changed lines.
 
 The same script runs in CI on pull requests and pushes to `main`
-(`.github/workflows/test.yml`).
+(`.github/workflows/test.yml`), and before a release is tagged
+(`.github/workflows/release.yml`).

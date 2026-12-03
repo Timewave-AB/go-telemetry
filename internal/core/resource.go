@@ -2,22 +2,25 @@ package core
 
 import (
 	"context"
+	"slices"
 
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 )
 
-// buildResource assembles the OTel resource describing this process.
-// service.name / service.version come from the caller; host.name and
-// process.pid are auto-detected from the OS.
-func buildResource(serviceName, serviceVersion string) (*resource.Resource, error) {
-	return resource.New(
-		context.Background(),
-		resource.WithHost(),    // host.name
-		resource.WithProcess(), // process.pid (and friends)
-		resource.WithAttributes(
-			semconv.ServiceName(serviceName),
-			semconv.ServiceVersion(serviceVersion),
-		),
+// hostAndProcess are the detectors Init runs: host.name, and process.pid with
+// the other process attributes.
+func hostAndProcess() []resource.Option {
+	return []resource.Option{resource.WithHost(), resource.WithProcess()}
+}
+
+// buildResource describes this process to the collector: the caller's
+// service.name and service.version, and what the detectors find. When a
+// detector fails, the resource holds everything else and the error says why.
+func buildResource(ctx context.Context, serviceName, serviceVersion string, detectors ...resource.Option) (*resource.Resource, error) {
+	service := resource.WithAttributes(
+		semconv.ServiceName(serviceName),
+		semconv.ServiceVersion(serviceVersion),
 	)
+	return resource.New(ctx, slices.Concat(detectors, []resource.Option{service})...)
 }

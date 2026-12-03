@@ -75,7 +75,7 @@ func TestLoggerAllLevels(t *testing.T) {
 	log.Info("i")
 	log.Warn("w")
 	log.Error("e")
-	wants := []slog.Level{LevelDebug, LevelVerbose, LevelInfo, LevelWarning, LevelError}
+	wants := []slog.Level{LevelDebug, LevelVerbose, LevelInfo, LevelWarn, LevelError}
 	recs := h.records()
 	if len(recs) != len(wants) {
 		t.Fatalf("expected %d records, got %d", len(wants), len(recs))
@@ -134,7 +134,7 @@ func TestLoggerContextMethodsEmitWithGivenContext(t *testing.T) {
 		{"DebugContext", (*Logger).DebugContext, LevelDebug},
 		{"VerboseContext", (*Logger).VerboseContext, LevelVerbose},
 		{"InfoContext", (*Logger).InfoContext, LevelInfo},
-		{"WarnContext", (*Logger).WarnContext, LevelWarning},
+		{"WarnContext", (*Logger).WarnContext, LevelWarn},
 		{"ErrorContext", (*Logger).ErrorContext, LevelError},
 	}
 	for _, tc := range cases {

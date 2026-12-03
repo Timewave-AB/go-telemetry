@@ -28,7 +28,7 @@ func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource
 	), nil
 }
 
-// levelProcessor keeps records below min out of the OTLP leg. Enabled is what
+// levelProcessor keeps records below min out of the OTLP export. Enabled is what
 // the slog bridge consults, and OnEmit is called independently of it, so both
 // have to hold the line.
 type levelProcessor struct {
@@ -58,7 +58,7 @@ func (p levelProcessor) OnEmit(ctx context.Context, record *sdklog.Record) error
 
 // severityFor mirrors the otelslog bridge's slog.Level-to-severity offset, so
 // the threshold lands on the same boundary the bridge stamps onto records.
-// TestOTLPLegExportsExactSeveritiesPerLevel fails if the bridge's offset moves.
+// TestOTLPExportShipsExactSeveritiesPerLevel fails if the bridge's offset moves.
 func severityFor(level slog.Level) logsapi.Severity {
 	const offset = slog.Level(logsapi.SeverityDebug) - slog.LevelDebug
 

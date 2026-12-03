@@ -103,79 +103,40 @@ func TestInitDoesNotTouchGlobals(t *testing.T) {
 	_ = logsapi.Severity(0) // touch the logs api import
 }
 
-func TestInitWritesNothingToStderrOnEmptyLevel(t *testing.T) {
-	stderr, restore := captureStderr(t)
-
+func TestInitReadsEmptyLevelAsInfo(t *testing.T) {
+	var out bytes.Buffer
 	opts := baseOpts()
-	opts.Level = "" // silent default
+	opts.Level = ""
+	opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
-		restore()
 		t.Fatalf("Init: %v", err)
 	}
-	tel.Shutdown(context.Background())
-	restore()
+	defer func() { _ = tel.Shutdown(context.Background()) }()
 
-	if got := stderr.String(); got != "" {
-		t.Errorf("expected silent default for empty level, got stderr=%q", got)
+	tel.Logger.Verbose("below")
+	tel.Logger.Info("at")
+
+	if got := out.String(); strings.Contains(got, "below") || !strings.Contains(got, `[INFO] msg="at"`) {
+		t.Errorf("output = %q, want the info line alone", got)
 	}
 }
 
-func TestInitWarnsOnUnknownLevel(t *testing.T) {
-	stderr, restore := captureStderr(t)
-
-	opts := baseOpts()
-	opts.Level = "louder-than-shouting"
-	tel, err := Init(context.Background(), opts)
-	if err != nil {
-		restore()
-		t.Fatalf("Init: %v", err)
-	}
-	tel.Shutdown(context.Background())
-	restore()
-
-	if !strings.Contains(stderr.String(), "louder-than-shouting") {
-		t.Errorf("expected stderr warning mentioning the input, got %q", stderr.String())
-	}
+// discardLogs is the LogHandlers of a test that doesn't read its log lines.
+func discardLogs() []slog.Handler {
+	return []slog.Handler{NewTextHandler(io.Discard)}
 }
 
-func TestInitLoggerEmitsToStdout(t *testing.T) {
-	stdout, restore := captureStdout(t)
-
-	opts := baseOpts()
-	tel, err := Init(context.Background(), opts)
-	if err != nil {
-		restore()
-		t.Fatalf("Init: %v", err)
-	}
-	tel.Logger.Info("hello", "k", "v")
-	tel.Shutdown(context.Background())
-	restore()
-
-	if !strings.Contains(stdout.String(), `[INFO] msg="hello"`) {
-		t.Errorf("stdout missing expected line, got %q", stdout.String())
-	}
-}
-
-// captureStdout/Stderr swap the OS-level FDs for the duration of a test
-// because parseLogLevel writes its warning via fmt.Fprintf(os.Stderr, ...)
-// (the call site is fixed; we can't inject a writer there).
+// captureStdout swaps os.Stdout for a pipe until restore runs. Only a test of
+// the stdout default needs it: any other test sets Options.LogHandlers.
 func captureStdout(t *testing.T) (*bytes.Buffer, func()) {
-	t.Helper()
-	return captureFD(t, &os.Stdout)
-}
-func captureStderr(t *testing.T) (*bytes.Buffer, func()) {
-	t.Helper()
-	return captureFD(t, &os.Stderr)
-}
-func captureFD(t *testing.T, target **os.File) (*bytes.Buffer, func()) {
 	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("os.Pipe: %v", err)
 	}
-	orig := *target
-	*target = w
+	orig := os.Stdout
+	os.Stdout = w
 	var buf bytes.Buffer
 	done := make(chan struct{})
 	go func() {
@@ -185,9 +146,7 @@ func captureFD(t *testing.T, target **os.File) (*bytes.Buffer, func()) {
 	return &buf, func() {
 		_ = w.Close()
 		<-done
-		*target = orig
+		os.Stdout = orig
 		_ = r.Close()
 	}
 }
-
-var _ = slog.Default

@@ -37,9 +37,9 @@ func (t Transport) String() string {
 // (LogExporter/TraceExporter/MetricExporter) enables that signal even
 // when OTLPEndpoint is empty.
 type Options struct {
-	// Level is the minimum log level. "" defaults to Info silently;
-	// unrecognised values fall back to Info and emit one stderr warning.
-	// Accepted (case-insensitive): error, warn/warning, info, verbose, debug.
+	// Level is the minimum log level. Accepted (case-insensitive): error,
+	// warn/warning, info, verbose, debug. Empty means info. Init returns an
+	// error for any other value.
 	Level string
 
 	// LogExporter overrides the OTLP log exporter. Set this to plug in a

@@ -195,3 +195,32 @@ Inherited architect, would restructure first:
 - Shape: `internal/core/otlp_exporter_config.go:13` exporterOptions: a new collector option touches all six call sites in the three `otlp_*.go` files.
 - Locality: `internal/core/init.go:61` Init (SetErrorHandler): a process-wide error handler where the last Init wins.
 - Navigation: `internal/core/handler_multi.go:68` multiHandler.Handle: a panicking caller-supplied handler isn't recovered, and nothing says whether that is deliberate.
+
+## 2026-12-03T14:14:51Z, PR #46 at d07f246, against c0d292d
+
+Ruling: better
+
+| Seat | Navigation | Locality | Shape | Self-sufficiency | Overall |
+|---|---|---|---|---|---|
+| Mid A | same | better | better | better | better |
+| Inherited architect | same | better | better | same | better |
+
+Mid A, decided by:
+
+- Locality: `internal/core/handler_builtin.go:21` `builtinHandler`: an immutable prefix string replaces the group slice shared between handlers, so the copy-before-append rule is gone
+- Locality, Shape: `internal/core/tracer.go:54` `SpanLogger`: it holds a `*Logger` and calls its Context methods, so log calls take one path and the doc matches the code
+- Self-sufficiency: `internal/core/options.go:67` `OnError`: the doc says where each kind of error goes when it is nil
+- Shape, Self-sufficiency: `internal/core/options.go:100` `OTLPInsecure`: the name and comment say the zero value uses TLS
+- Locality: `internal/core/init.go:73` `initWith`: harder: the warning drops the OTLP handler by position, which holds only while `logOutputs` appends it last
+- Self-sufficiency: `internal/core/otlp_exporter_config.go:27` `exporterOptions`: harder: the no-TLS options and the HTTP path that gRPC ignores must be taken on trust from the comment
+- Overall: `internal/core/level.go:19` `parseLogLevel`: it returns an error that lists the valid names, where it returned a pair and Init printed to stderr
+
+Inherited architect, decided by:
+
+- Locality, Shape, Overall: `internal/core/init.go:34` `initWith`: stdout and the detectors are arguments, and the level error comes back from `validate`, so the signature shows what touches the process
+- Locality: `internal/core/handler_builtin.go:97` `appendAttr`: the prefix string cannot be changed in place, so the copy rule no longer exists
+- Shape: `internal/core/level.go:14` `LevelWarn`: the constant matches the WARN the handlers write
+- Shape: `internal/core/options.go:67` `OnError`: the doc is now correct about SDK errors reaching stderr
+- Locality: `internal/core/init.go:76` `initWith`: harder: `outputs[:len(outputs)-1]` depends on the order in `logOutputs`
+- Shape: `internal/core/otlp_logs.go:76` `newLogExporter`: harder: the gRPC call passes a path gRPC ignores, and `WithTLSClientConfig(nil)` means no TLS
+- Self-sufficiency: `internal/core/otlp_exporter_config.go:39` `validateOTLPEndpoint`: harder: the code never says the parse step refuses an IPv6 zone, and two checks return the same error text

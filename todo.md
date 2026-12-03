@@ -27,10 +27,9 @@
 The scoring runs on PR #45 put Locality at a mean of 6.88, under the floor of 7.0; Navigation 7.75, Shape 7.38, Self-sufficiency 7.25 and Overall 7.38 hold it. No public behaviour changes. The seats named these places against Locality:
 
 - `internal/core/handler_multi.go:29` errorReporter and `:45` writeError: one atomic counter is shared by every goroutine and by two entry points with different drop rules, in a file named for fan-out, with its deadlock limit documented on `Options.OnError`. Move it to a file of its own, with the whole rule stated beside it.
-- `internal/core/init.go:138` logOutputs, `handler_multi.go:14`, `handler_builtin.go:14`, `otlp_logs.go:34` levelProcessor and `:62` severityFor: the `Level` gate holds only because four places in three files agree, and nothing says why the collector side gates again. Give the gate one owner, and state there who reaches the provider past `multiHandler`.
-- `internal/core/handler_json.go:49` writeJSONValue: repeats `writeValue` (`handler_text.go:61`) kind by kind, kept in step only by a comment. Classify a value's kind once.
-- `internal/core/init.go:27` Init and `:61` SetErrorHandler: order-dependent steps, `logsOn` decided apart from the other two signals, and a process-wide error handler where the last Init wins. State the order and its reasons at `Init`.
-- `internal/core/tracer.go:51` SpanLogger: the doc credits correlation to the otelslog bridge alone and calls the type both a Logger and independent of Logger. Correct it.
+- `internal/core/init.go:145` logOutputs, `handler_multi.go:13`, `handler_builtin.go:16`, `otlp_logs.go:35` levelProcessor and `:63` severityFor: the `Level` gate holds only because four places in three files agree, and nothing says why the collector side gates again. Give the gate one owner, and state there who reaches the provider past `multiHandler`.
+- `internal/core/handler_json.go:49` writeJSONValue: repeats `writeValue` (`handler_text.go:62`) kind by kind, kept in step only by a comment. Classify a value's kind once.
+- `internal/core/init.go:28` Init and `:64` SetErrorHandler: order-dependent steps, `logsOn` decided apart from the other two signals, and a process-wide error handler where the last Init wins. State the order and its reasons at `Init`.
 
 Scored L 3 for several components, E 2 since the concurrency rule of `errorReporter` is checked mostly by review, and I 3 since every consumer runs this code.
 

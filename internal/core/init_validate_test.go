@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestInitRejectsEmptyServiceName(t *testing.T) {
@@ -87,5 +88,33 @@ func TestInitRejectsEndpointWithScheme(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("error %q repeats the endpoint's password", err)
+	}
+}
+
+func TestInitRejectsNegativeMetricExportInterval(t *testing.T) {
+	opts := baseOpts()
+	opts.MetricExportInterval = -5 * time.Second
+	_, err := Init(context.Background(), opts)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if want := "telemetry: MetricExportInterval -5s is negative"; err.Error() != want {
+		t.Errorf("error = %q, want %q", err, want)
+	}
+}
+
+func TestInitRejectsOTLPEndpointWithPath(t *testing.T) {
+	for _, endpoint := range []string{"collector:4318/v1/logs", "collector/", "collector:4318/secret-token"} {
+		t.Run(endpoint, func(t *testing.T) {
+			opts := baseOpts()
+			opts.OTLPEndpoint = endpoint
+			_, err := Init(context.Background(), opts)
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if want := "telemetry: OTLPEndpoint must be host[:port], without a path such as /v1/logs"; err.Error() != want {
+				t.Errorf("error = %q, want %q", err, want)
+			}
+		})
 	}
 }

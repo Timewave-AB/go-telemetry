@@ -172,6 +172,7 @@ func TestInitDeliversAllSignalsToACollector(t *testing.T) {
 			tel, err := Init(ctx, Options{
 				ServiceName:  "delivery-svc",
 				OTLPEndpoint: addr,
+				OTLPInsecure: true,
 				Transport:    tc.transport,
 			})
 			if err != nil {

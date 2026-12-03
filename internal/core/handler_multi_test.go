@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
-	"time"
 )
 
 type recordingHandler struct {
@@ -120,7 +119,7 @@ func TestMultiHandlerHandleDropsARecordBelowItsLevel(t *testing.T) {
 	a := &recordingHandler{enabled: true, level: LevelDebug}
 	mh := &multiHandler{level: LevelInfo, handlers: []slog.Handler{a}}
 	for _, lvl := range []slog.Level{LevelVerbose, LevelInfo} {
-		if err := mh.Handle(context.Background(), slog.NewRecord(time.Now(), lvl, "m", 0)); err != nil {
+		if err := mh.Handle(context.Background(), slog.NewRecord(fixedTime, lvl, "m", 0)); err != nil {
 			t.Fatalf("Handle: %v", err)
 		}
 	}

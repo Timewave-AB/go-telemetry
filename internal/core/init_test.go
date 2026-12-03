@@ -5,11 +5,10 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"os"
+	"runtime/debug"
 	"strings"
 	"testing"
 
-	logsapi "go.opentelemetry.io/otel/log"
 	logsnoop "go.opentelemetry.io/otel/log/noop"
 	metricapi "go.opentelemetry.io/otel/metric"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
@@ -25,16 +24,29 @@ func baseOpts() Options {
 	}
 }
 
-func TestInitAutoDetectsServiceVersionWhenEmpty(t *testing.T) {
-	opts := baseOpts()
-	opts.ServiceVersion = "" // should fall back to ReadBuildInfo or "unknown"
-	tel, err := Init(context.Background(), opts)
-	if err != nil {
-		t.Fatalf("Init: %v", err)
+func TestServiceVersion(t *testing.T) {
+	build := func(version string) *debug.BuildInfo {
+		return &debug.BuildInfo{Main: debug.Module{Version: version}}
 	}
-	defer tel.Shutdown(context.Background())
-	if tel == nil {
-		t.Fatal("expected bundle")
+	cases := []struct {
+		name     string
+		explicit string
+		info     *debug.BuildInfo
+		ok       bool
+		want     string
+	}{
+		{"the explicit value wins over the build's", "1.2.3", build("v9.9.9"), true, "1.2.3"},
+		{"the build's version when none is given", "", build("v0.4.0"), true, "v0.4.0"},
+		{"unknown for a development build", "", build("(devel)"), true, "unknown"},
+		{"unknown when the build names no version", "", build(""), true, "unknown"},
+		{"unknown without build info", "", nil, false, "unknown"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := serviceVersion(c.explicit, c.info, c.ok); got != c.want {
+				t.Errorf("serviceVersion = %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
@@ -79,28 +91,45 @@ func TestOTelHandlesEmptyOnNilTelemetry(t *testing.T) {
 }
 
 func TestInitDoesNotTouchGlobals(t *testing.T) {
-	beforeT := getDefaultTracerProvider()
-	beforeM := getDefaultMeterProvider()
-	beforeP := getDefaultPropagator()
+	withSDKProviders := baseOpts()
+	withSDKProviders.LogExporter = discardLogExporter{}
+	withSDKProviders.TraceExporter = discardSpanExporter{}
+	withSDKProviders.MetricExporter = discardMetricExporter{}
+	cases := []struct {
+		name string
+		opts Options
+	}{
+		{"without OTLP", baseOpts()},
+		{"with an SDK provider for each signal", withSDKProviders},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			beforeT := getDefaultTracerProvider()
+			beforeM := getDefaultMeterProvider()
+			beforeL := getDefaultLoggerProvider()
+			beforeP := getDefaultPropagator()
 
-	opts := baseOpts()
-	opts.OTLPEndpoint = ""
-	tel, err := Init(context.Background(), opts)
-	if err != nil {
-		t.Fatalf("Init: %v", err)
-	}
-	defer tel.Shutdown(context.Background())
+			c.opts.LogHandlers = discardLogs()
+			tel, err := Init(context.Background(), c.opts)
+			if err != nil {
+				t.Fatalf("Init: %v", err)
+			}
+			defer tel.Shutdown(context.Background())
 
-	if getDefaultTracerProvider() != beforeT {
-		t.Error("global TracerProvider was modified")
+			if getDefaultTracerProvider() != beforeT {
+				t.Error("global TracerProvider was modified")
+			}
+			if getDefaultMeterProvider() != beforeM {
+				t.Error("global MeterProvider was modified")
+			}
+			if getDefaultLoggerProvider() != beforeL {
+				t.Error("global LoggerProvider was modified")
+			}
+			if getDefaultPropagator() != beforeP {
+				t.Error("global TextMapPropagator was modified")
+			}
+		})
 	}
-	if getDefaultMeterProvider() != beforeM {
-		t.Error("global MeterProvider was modified")
-	}
-	if getDefaultPropagator() != beforeP {
-		t.Error("global TextMapPropagator was modified")
-	}
-	_ = logsapi.Severity(0) // touch the logs api import
 }
 
 func TestInitReadsEmptyLevelAsInfo(t *testing.T) {
@@ -125,28 +154,4 @@ func TestInitReadsEmptyLevelAsInfo(t *testing.T) {
 // discardLogs is the LogHandlers of a test that doesn't read its log lines.
 func discardLogs() []slog.Handler {
 	return []slog.Handler{NewTextHandler(io.Discard)}
-}
-
-// captureStdout swaps os.Stdout for a pipe until restore runs. Only a test of
-// the stdout default needs it: any other test sets Options.LogHandlers.
-func captureStdout(t *testing.T) (*bytes.Buffer, func()) {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("os.Pipe: %v", err)
-	}
-	orig := os.Stdout
-	os.Stdout = w
-	var buf bytes.Buffer
-	done := make(chan struct{})
-	go func() {
-		_, _ = io.Copy(&buf, r)
-		close(done)
-	}()
-	return &buf, func() {
-		_ = w.Close()
-		<-done
-		os.Stdout = orig
-		_ = r.Close()
-	}
 }

@@ -39,6 +39,10 @@ before 1.0.0.
 go get github.com/Timewave-AB/go-telemetry
 ```
 
+The package needs Go 1.26 or later. Before you upgrade, read
+[`CHANGELOG.md`](CHANGELOG.md): each entry that opens with **Breaking:** says
+what to change.
+
 ## Usage
 
 ### Bootstrap
@@ -126,8 +130,8 @@ OTel globals it would otherwise use (see "Reaching the underlying handles").
 ```go
 h := tel.OTel()
 handler := otelhttp.NewHandler(mux, "server",
-    otelhttp.WithTracerProvider(h.TracerProvider),
-    otelhttp.WithPropagators(h.Propagator))
+	otelhttp.WithTracerProvider(h.TracerProvider),
+	otelhttp.WithPropagators(h.Propagator))
 
 // Inside a handler on mux:
 tel.Logger.InfoContext(r.Context(), "request received", "path", r.URL.Path)
@@ -180,32 +184,66 @@ jobs.Add(ctx, 1)
 | `ServiceVersion`       | no       | `ReadBuildInfo` → `"unknown"` | Emitted as `service.version`.        |
 | `OTLPEndpoint`         | no       | `""`          | `""` disables OTLP (logs reach only `LogHandlers`, noop traces/metrics), except for a signal whose exporter override is set. |
 | `Transport`            | no       | `TransportGRPC` | `TransportGRPC` (port 4317) or `TransportHTTP` (port 4318). |
-| `OTLPSecure`           | no       | `false`       | Set `true` to use TLS to the collector.                |
+| `OTLPInsecure`         | no       | `false` (TLS) | Set `true` for a collector without TLS, such as one on localhost. |
 | `Level`                | no       | `info`        | `error`/`warn`/`info`/`verbose`/`debug` (case-insensitive; `warning` also works). |
 | `TraceSampleRatio`     | no       | `0` (always)  | `0` and `1` → always sample; between them → ratio-based sampling; `Init` rejects any other value. |
-| `MetricExportInterval` | no       | SDK default (60s) | How often metrics are pushed.                      |
+| `MetricExportInterval` | no       | SDK default (60s) | How often metrics are pushed. `Init` rejects a negative value. |
 | `LogExporter`          | no       | OTLP              | Override the log exporter (tests, non-OTLP backends). |
 | `LogHandlers`          | no       | plain text on stdout | Where log lines go, and in which format. See [Log outputs](#log-outputs). |
 | `TraceExporter`        | no       | OTLP              | Override the trace exporter.                          |
 | `MetricExporter`       | no       | OTLP              | Override the metric exporter.                         |
-| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, `LogHandlers` included. Must be safe for concurrent calls. |
+| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, `LogHandlers` included. Must be safe for concurrent calls. When nil, a write error is dropped, and an SDK error goes to OpenTelemetry's own error handler, which by default prints it to stderr through Go's `log` package. |
 
-- `OTLPEndpoint` is `host[:port]` without a scheme: `Init` returns an
-  error for a URL such as `http://collector:4318`.
+- `OTLPEndpoint` is `host[:port]` without a scheme or a path: `Init` returns
+  an error for a URL such as `http://collector:4318`, and for
+  `collector:4318/v1/logs`.
 - If `OTLPEndpoint` has no port, the default port for the chosen transport
   is filled in automatically.
 - Setting a per-signal exporter override enables that signal even when
   `OTLPEndpoint` is empty.
 - When `Init` can't detect a resource attribute, such as `process.owner` for
   a user without a passwd entry, it still returns a working bundle. It logs
-  the error once to the bundle's log outputs, at `warn`. A failed write of
-  that one record doesn't call `OnError`.
+  the error once to the bundle's log outputs, at `warn`, so `Level: "error"`
+  drops it. A failed write of that one record doesn't call `OnError`.
 - `OnError` may log through the same bundle: while any `OnError` call
   runs, the write errors of other log calls are dropped. SDK errors never
   are, so `OnError` must not end a span of a provider you built with a
   simple span processor (`sdktrace.WithSyncer`): when its export fails,
   `OnError` runs on the goroutine that ended the span, while the processor
   holds its export lock, so ending another span of it there deadlocks.
+
+### Environment variables
+
+The OTLP exporters and the SDK read OpenTelemetry's standard environment
+variables. To authenticate to a collector, set its headers there:
+
+```sh
+OTEL_EXPORTER_OTLP_HEADERS="Authorization=Basic%20dXNlcjpwYXNz"
+```
+
+Headers are comma-separated `key=value` pairs, with each value URL-encoded.
+
+These variables act on the bundle:
+
+- `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TIMEOUT` and
+  `OTEL_EXPORTER_OTLP_COMPRESSION`.
+- `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`
+  and `OTEL_EXPORTER_OTLP_CLIENT_KEY`, when `OTLPInsecure` is false.
+- The same variables for one signal, such as
+  `OTEL_EXPORTER_OTLP_LOGS_HEADERS`.
+- `OTEL_RESOURCE_ATTRIBUTES` adds resource attributes. `ServiceName` and
+  `ServiceVersion` win over a `service.name` or `service.version` in it.
+- `OTEL_BSP_*` and `OTEL_BLRP_*` tune the span and log batches.
+- `OTEL_METRIC_EXPORT_INTERVAL`, while `MetricExportInterval` is zero.
+
+`Options` wins over these:
+
+- `OTEL_EXPORTER_OTLP_ENDPOINT` and its per-signal forms don't turn export on
+  and don't change where it goes. Only `OTLPEndpoint` does.
+- `OTEL_EXPORTER_OTLP_INSECURE` and the endpoint variable's scheme don't
+  change whether TLS is used. Only `OTLPInsecure` does.
+- `OTEL_TRACES_SAMPLER` isn't read. `TraceSampleRatio` sets the sampler.
+- `OTEL_SERVICE_NAME` never replaces `ServiceName`.
 
 ## Log outputs
 
@@ -240,6 +278,9 @@ tel, err := telemetry.Init(ctx, telemetry.Options{
   `DEBUG+2`. They drop `verbose` and `debug` records unless you set
   `slog.HandlerOptions.Level`.
 - `Init` returns an error for a `nil` handler.
+- The built-in handlers write synchronously: a writer that blocks, such as a
+  stalled stdout, blocks every goroutine that logs. Wrap the writer if that
+  matters to your program.
 
 ## Log format
 
@@ -249,10 +290,10 @@ looks the same in every program that uses the format.
 `telemetry.NewTextHandler` writes plain text:
 
 ```
-2026-05-24 14:02:11 [INFO] msg="started" workers=4
+2026-05-24T14:02:11Z [INFO] msg="started" workers=4
 ```
 
-- Timestamps are UTC.
+- Timestamps are RFC 3339 in UTC, to the second.
 - Levels render as `ERROR`, `WARN`, `INFO`, `VERBOSE`, `DEBUG`.
 - Attributes are sorted alphabetically per record.
 - Numbers, booleans, durations and `time.Time` (RFC 3339, UTC) are written

@@ -14,8 +14,7 @@ import (
 	"github.com/Timewave-AB/go-telemetry/internal/core"
 )
 
-// Type aliases preserve methods, field access, and identity — callers
-// see exactly the types they had before the impl moved under internal/.
+// Aliases, so the public types are internal/core's own, with their methods and fields.
 type (
 	Logger      = core.Logger
 	OTelHandles = core.OTelHandles

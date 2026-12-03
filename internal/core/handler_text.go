@@ -13,9 +13,9 @@ import (
 // NewTextHandler returns the built-in plain-text handler, which writes each
 // record to w as a single human-readable line:
 //
-//	2026-05-24 14:02:11 [INFO] msg="..." key=value key2="value 2"
+//	2026-05-24T14:02:11Z [INFO] msg="..." key=value key2="value 2"
 //
-// Timestamps are always UTC. Attributes are sorted alphabetically per record.
+// The timestamp is RFC 3339 in UTC, to the second. Attributes are sorted alphabetically per record.
 // Groups become dotted key prefixes (group.subgroup.key). A record whose
 // context holds a valid span carries span_id and trace_id among the attributes.
 // A key that could forge a field or a line, such as one holding a space or a
@@ -26,7 +26,7 @@ func NewTextHandler(w io.Writer) slog.Handler {
 
 func renderText(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
 	if !r.Time.IsZero() { // slog's contract: a zero time is left out
-		b.WriteString(r.Time.UTC().Format("2006-01-02 15:04:05"))
+		b.WriteString(r.Time.UTC().Format(time.RFC3339))
 		b.WriteByte(' ')
 	}
 	b.WriteByte('[')

@@ -37,7 +37,7 @@ func TestTextHandlerSimpleRecord(t *testing.T) {
 	h, buf := newTextHandlerForTest(t)
 	emit(t, h, LevelInfo, "hello")
 	got := buf.String()
-	want := `2026-05-24 14:02:11 [INFO] msg="hello"` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="hello"` + "\n"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -55,11 +55,13 @@ func TestTextHandlerAllLevels(t *testing.T) {
 		{LevelDebug, "DEBUG"},
 	}
 	for _, c := range cases {
-		h, buf := newTextHandlerForTest(t)
-		emit(t, h, c.lvl, "x")
-		if !strings.Contains(buf.String(), "["+c.want+"]") {
-			t.Errorf("level %s: missing tag in %q", c.want, buf.String())
-		}
+		t.Run(c.want, func(t *testing.T) {
+			h, buf := newTextHandlerForTest(t)
+			emit(t, h, c.lvl, "x")
+			if !strings.Contains(buf.String(), "["+c.want+"]") {
+				t.Errorf("missing tag in %q", buf.String())
+			}
+		})
 	}
 }
 
@@ -71,7 +73,7 @@ func TestTextHandlerAttrsSortedAlphabetically(t *testing.T) {
 		slog.String("mike", "m"),
 	)
 	got := buf.String()
-	want := `2026-05-24 14:02:11 [INFO] msg="msg" alpha=1 mike="m" zeta="z"` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="msg" alpha=1 mike="m" zeta="z"` + "\n"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -85,8 +87,8 @@ func TestTextHandlerWithAttrsPersist(t *testing.T) {
 	out := buf.String()
 	// Each line carries the persisted attr and the per-record attrs, sorted.
 	want := strings.Join([]string{
-		`2026-05-24 14:02:11 [INFO] msg="first" service="queue-worker"`,
-		`2026-05-24 14:02:11 [INFO] msg="second" n=42 service="queue-worker"`,
+		`2026-05-24T14:02:11Z [INFO] msg="first" service="queue-worker"`,
+		`2026-05-24T14:02:11Z [INFO] msg="second" n=42 service="queue-worker"`,
 		"",
 	}, "\n")
 	if out != want {
@@ -100,7 +102,7 @@ func TestTextHandlerWithGroupNestsKeys(t *testing.T) {
 	emit(t, child, LevelInfo, "hit", slog.Int("status", 200))
 	got := buf.String()
 	// Group prefixes both persisted and per-record attrs; alphabetical sort.
-	want := `2026-05-24 14:02:11 [INFO] msg="hit" req.id="abc" req.status=200` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="hit" req.id="abc" req.status=200` + "\n"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -108,14 +110,14 @@ func TestTextHandlerWithGroupNestsKeys(t *testing.T) {
 
 func TestTextHandlerTimestampUTC(t *testing.T) {
 	h, buf := newTextHandlerForTest(t)
-	// Record carries a non-UTC time; handler must render in UTC.
+	// The record's time is in another zone and holds a fraction of a second.
 	loc, _ := time.LoadLocation("Europe/Stockholm")
-	r := slog.NewRecord(time.Date(2026, 5, 24, 16, 0, 0, 0, loc), LevelInfo, "x", 0)
+	r := slog.NewRecord(time.Date(2026, 5, 24, 16, 0, 0, 987_000_000, loc), LevelInfo, "x", 0)
 	if err := h.Handle(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(buf.String(), "2026-05-24 14:00:00 ") {
-		t.Errorf("expected UTC-rendered timestamp, got %q", buf.String())
+	if !strings.HasPrefix(buf.String(), "2026-05-24T14:00:00Z ") {
+		t.Errorf("expected the time in UTC, to the second, got %q", buf.String())
 	}
 }
 
@@ -132,7 +134,7 @@ func TestTextHandlerQuotesNonStringValuesNeedingIt(t *testing.T) {
 	}
 
 	got := buf.String()
-	want := `2026-05-24 14:02:11 [ERROR] msg="boom" error="dial tcp: connection refused" retryIn=1s` + "\n"
+	want := `2026-05-24T14:02:11Z [ERROR] msg="boom" error="dial tcp: connection refused" retryIn=1s` + "\n"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -152,7 +154,7 @@ func TestTextHandlerLeavesSimpleValuesUnquoted(t *testing.T) {
 	}
 
 	got := buf.String()
-	want := `2026-05-24 14:02:11 [INFO] msg="hit" ok=true ratio=1.5 size=42 status=200` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="hit" ok=true ratio=1.5 size=42 status=200` + "\n"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -175,7 +177,7 @@ func TestTextHandlerKeepsAMultilineValueOnOneLine(t *testing.T) {
 	if lines := strings.Count(got, "\n"); lines != 1 {
 		t.Errorf("record produced %d lines, want 1: %q", lines, got)
 	}
-	want := `2026-05-24 14:02:11 [ERROR] msg="telemetry" error="timeout\ncanceled" retryIn=1s` + "\n"
+	want := `2026-05-24T14:02:11Z [ERROR] msg="telemetry" error="timeout\ncanceled" retryIn=1s` + "\n"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -189,7 +191,7 @@ func TestTextHandlerQuotesTabbedValue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := `2026-05-24 14:02:11 [INFO] msg="x" next=1 tabbed="a\tb"` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="x" next=1 tabbed="a\tb"` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -204,7 +206,7 @@ func TestTextHandlerRendersTimeAttrAsISOInUTC(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := `2026-05-24 14:02:11 [INFO] msg="x" at=2026-05-24T14:00:00Z` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="x" at=2026-05-24T14:00:00Z` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -218,7 +220,7 @@ func TestTextHandlerQuotesAnEmptyRendering(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := `2026-05-24 14:02:11 [INFO] msg="x" blank="" next=1` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="x" blank="" next=1` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -277,15 +279,14 @@ func TestTextHandlerConcurrentRootAndClonesKeepLinesWhole(t *testing.T) {
 		t.Fatalf("got %d lines, want %d", len(lines), concurrentWorkers*50)
 	}
 	for _, line := range lines {
-		if !strings.HasPrefix(line, "2026-05-24 14:02:11 [INFO] msg=\"concurrent\" ") || !strings.Contains(line, " worker=") {
+		if !strings.HasPrefix(line, "2026-05-24T14:02:11Z [INFO] msg=\"concurrent\" ") || !strings.Contains(line, " worker=") {
 			t.Fatalf("interleaved line: %q", line)
 		}
 	}
 }
 
 func TestTextHandlerConcurrentNestedGroupsKeepTheirOwnPrefix(t *testing.T) {
-	// Three WithGroup calls leave h.groups with spare capacity. Handling a group
-	// attribute must not write its key into that shared capacity.
+	// A handler derived with WithGroup keeps its own prefix while goroutines share it.
 	root, buf := newTextHandlerForTest(t)
 	h := root.WithGroup("a").WithGroup("b").WithGroup("c")
 	runConcurrently(func(w int) {
@@ -332,7 +333,7 @@ func TestTextHandlerWritesTraceIDsInSortedPlace(t *testing.T) {
 	if err := h.Handle(spanCtx(t), r); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
-	want := `2026-05-24 14:02:11 [INFO] msg="in span" alpha=1 span_id="1112131415161718" startup="s" trace_id="0102030405060708090a0b0c0d0e0f10" user="u1"` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="in span" alpha=1 span_id="1112131415161718" startup="s" trace_id="0102030405060708090a0b0c0d0e0f10" user="u1"` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -345,7 +346,7 @@ func TestTextHandlerTraceIDsStayOutsideGroups(t *testing.T) {
 	if err := h.WithGroup("req").Handle(spanCtx(t), r); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
-	want := `2026-05-24 14:02:11 [INFO] msg="in span" req.n=1 span_id="1112131415161718" trace_id="0102030405060708090a0b0c0d0e0f10"` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="in span" req.n=1 span_id="1112131415161718" trace_id="0102030405060708090a0b0c0d0e0f10"` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -363,7 +364,7 @@ func TestTextHandlerKeepsAttrsWithOneKeyInTheOrderLogged(t *testing.T) {
 	h, buf := newTextHandlerForTest(t)
 	child := h.WithAttrs([]slog.Attr{slog.String("k", "with")})
 	emit(t, child, LevelInfo, "dup", slog.String("k", "first"), slog.String("k", "second"), slog.String("a", "x"))
-	want := `2026-05-24 14:02:11 [INFO] msg="dup" a="x" k="with" k="first" k="second"` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="dup" a="x" k="with" k="first" k="second"` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -384,7 +385,7 @@ func TestTextHandlerQuotesAKeyThatCouldForgeAFieldOrALine(t *testing.T) {
 		"empty":                  {"", `""`},
 		"equals":                 {"a=b", `"a=b"`},
 		"invalid UTF-8":          {"a\xffb", `"a\xffb"`},
-		"newline":                {"x\n2026-01-01 00:00:00 [ERROR] msg", `"x\n2026-01-01 00:00:00 [ERROR] msg"`},
+		"newline":                {"x\n2026-01-01T00:00:00Z [ERROR] msg", `"x\n2026-01-01T00:00:00Z [ERROR] msg"`},
 		"non-breaking space":     {"a\u00a0b", `"a\u00a0b"`},
 		"quote":                  {`a"b`, `"a\"b"`},
 		"space":                  {"a b", `"a b"`},
@@ -395,7 +396,7 @@ func TestTextHandlerQuotesAKeyThatCouldForgeAFieldOrALine(t *testing.T) {
 			h, buf := newTextHandlerForTest(t)
 			emit(t, h, LevelInfo, "m", slog.String(tc.key, "v"))
 
-			want := `2026-05-24 14:02:11 [INFO] msg="m" ` + tc.want + `="v"` + "\n"
+			want := `2026-05-24T14:02:11Z [INFO] msg="m" ` + tc.want + `="v"` + "\n"
 			if got := buf.String(); got != want {
 				t.Errorf("got  %q\nwant %q", got, want)
 			}
@@ -407,7 +408,7 @@ func TestTextHandlerQuotesAGroupNameThatCouldForgeAFieldOrALine(t *testing.T) {
 	h, buf := newTextHandlerForTest(t)
 	emit(t, h.WithGroup("g\nh i"), LevelInfo, "m", slog.String("k", "v"))
 
-	want := `2026-05-24 14:02:11 [INFO] msg="m" "g\nh i.k"="v"` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="m" "g\nh i.k"="v"` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -417,7 +418,7 @@ func TestTextHandlerLeavesOrdinaryKeysUnquoted(t *testing.T) {
 	h, buf := newTextHandlerForTest(t)
 	emit(t, h.WithGroup("req"), LevelInfo, "m", slog.String("id", "a"), slog.String("größe-1_x", "b"))
 
-	want := `2026-05-24 14:02:11 [INFO] msg="m" req.größe-1_x="b" req.id="a"` + "\n"
+	want := `2026-05-24T14:02:11Z [INFO] msg="m" req.größe-1_x="b" req.id="a"` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}

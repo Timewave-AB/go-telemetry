@@ -77,15 +77,12 @@ func TestPublicAPISurface(t *testing.T) {
 	}
 
 	// Level constants compile in spanLog-compatible expressions.
-	levels := []any{
+	_ = []any{
 		telemetry.LevelDebug,
 		telemetry.LevelVerbose,
 		telemetry.LevelInfo,
 		telemetry.LevelWarn,
 		telemetry.LevelError,
-	}
-	if len(levels) != 5 {
-		t.Fatal("five levels expected")
 	}
 
 	// SpanLogger type alias is reachable.

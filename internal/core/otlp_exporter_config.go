@@ -6,24 +6,26 @@ import (
 	"strings"
 )
 
-// exporterOptions is the one place that turns Options into an OTLP
-// exporter's connection options. The six exporter packages, one per signal
-// and transport, each have their own option type O, so the caller passes
-// that package's WithEndpoint and WithInsecure.
-func exporterOptions[O any](opts Options, withEndpoint func(string) O, withInsecure func() O) []O {
-	out := []O{withEndpoint(resolveOTLPEndpoint(opts.OTLPEndpoint, opts.Transport))}
-	if !opts.OTLPSecure {
-		out = append(out, withInsecure())
+// exporterEndpoint is the one place that turns Options into the URL an OTLP
+// exporter sends to. Its scheme decides TLS, so no OTEL_EXPORTER_OTLP_*
+// variable can. path is the signal's OTLP/HTTP path, which gRPC ignores.
+func exporterEndpoint(opts Options, path string) string {
+	scheme := "https"
+	if opts.OTLPInsecure {
+		scheme = "http"
 	}
-	return out
+	return scheme + "://" + resolveOTLPEndpoint(opts.OTLPEndpoint, opts.Transport) + path
 }
 
-// validateOTLPEndpoint refuses a URL: resolveOTLPEndpoint would read
-// "http://collector" as host "http" with a port. The error leaves the value
-// out, since a URL may hold a password.
+// validateOTLPEndpoint refuses a URL and a path: resolveOTLPEndpoint would read
+// "http://collector" as host "http" with a port. The errors leave the value
+// out, since a URL or a path may hold a secret.
 func validateOTLPEndpoint(endpoint string) error {
 	if strings.Contains(endpoint, "://") {
 		return errors.New("telemetry: OTLPEndpoint must be host[:port], without a scheme such as http://")
+	}
+	if strings.Contains(endpoint, "/") {
+		return errors.New("telemetry: OTLPEndpoint must be host[:port], without a path such as /v1/logs")
 	}
 	return nil
 }

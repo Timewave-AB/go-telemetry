@@ -40,33 +40,27 @@ func (discardMetricExporter) Export(context.Context, *metricdata.ResourceMetrics
 func (discardMetricExporter) ForceFlush(context.Context) error                          { return nil }
 func (discardMetricExporter) Shutdown(context.Context) error                            { return nil }
 
-// nullStdout points os.Stdout at the null device until the benchmark ends,
-// since Init captures os.Stdout when it builds the logger.
-func nullStdout(b *testing.B) *os.File {
+// nullDevice opens the null device until the benchmark ends, so a benchmark
+// pays for the write call that a real stdout costs.
+func nullDevice(b *testing.B) *os.File {
 	b.Helper()
 	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err != nil {
 		b.Fatalf("open %s: %v", os.DevNull, err)
 	}
-	orig := os.Stdout
-	os.Stdout = null
-	b.Cleanup(func() {
-		os.Stdout = orig
-		_ = null.Close()
-	})
+	b.Cleanup(func() { _ = null.Close() })
 	return null
 }
 
 func benchInit(b *testing.B, withOTLP bool) *Telemetry {
 	b.Helper()
-	nullStdout(b)
 	opts := Options{ServiceName: "bench-svc", ServiceVersion: "0.0.0"}
 	if withOTLP {
 		opts.LogExporter = discardLogExporter{}
 		opts.TraceExporter = discardSpanExporter{}
 		opts.MetricExporter = discardMetricExporter{}
 	}
-	tel, err := Init(context.Background(), opts)
+	tel, err := initWith(context.Background(), opts, nullDevice(b), hostAndProcess()...)
 	if err != nil {
 		b.Fatalf("Init: %v", err)
 	}
@@ -75,8 +69,7 @@ func benchInit(b *testing.B, withOTLP bool) *Telemetry {
 }
 
 func BenchmarkSlogTextHandler(b *testing.B) {
-	null := nullStdout(b)
-	log := slog.New(slog.NewTextHandler(null, nil))
+	log := slog.New(slog.NewTextHandler(nullDevice(b), nil))
 	b.ReportAllocs()
 	for b.Loop() {
 		log.Info("started", "workers", 4, "region", "eu", "ok", true)

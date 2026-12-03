@@ -2,48 +2,40 @@ package core
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
-	"time"
 )
 
-func TestShutdownBoundedByTimeout(t *testing.T) {
-	opts := baseOpts()
-	tel, err := Init(context.Background(), opts)
-	if err != nil {
-		t.Fatalf("Init: %v", err)
+type shutdownCtxKey struct{}
+
+func TestShutdownHandsEveryProviderTheCallersContext(t *testing.T) {
+	var saw []any
+	tel := &Telemetry{}
+	for range 2 {
+		tel.started.add(stubProvider{shutdown: func(ctx context.Context) error {
+			saw = append(saw, ctx.Value(shutdownCtxKey{}))
+			return nil
+		}})
 	}
-	start := time.Now()
-	if err := tel.Shutdown(context.Background()); err != nil {
-		t.Errorf("shutdown returned err on noop providers: %v", err)
+	if err := tel.Shutdown(context.WithValue(context.Background(), shutdownCtxKey{}, "caller")); err != nil {
+		t.Errorf("Shutdown: %v", err)
 	}
-	if took := time.Since(start); took > time.Second {
-		t.Errorf("shutdown took %v on noop providers — expected near-instant", took)
+	if len(saw) != 2 || saw[0] != "caller" || saw[1] != "caller" {
+		t.Errorf("providers saw the context values %v, want the caller's context twice", saw)
 	}
 }
 
-func TestShutdownUsesCallerContextNotInternalTimeout(t *testing.T) {
-	// Shutdown must respect the caller's ctx instead of imposing its own
-	// bound, so callers (k8s preStop, CLIs) can choose the budget.
-	var started providers
-	started.add(stubProvider{shutdown: func(ctx context.Context) error {
-		select {
-		case <-time.After(10 * time.Second):
-			return nil
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+func TestShutdownReturnsWhenTheCallersContextEnds(t *testing.T) {
+	tel := &Telemetry{}
+	tel.started.add(stubProvider{shutdown: func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
 	}})
-	sh := started.shutdown
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	err := sh(ctx)
-	if took := time.Since(start); took > time.Second {
-		t.Errorf("shutdown did not honour caller ctx, took %v", took)
-	}
-	if err == nil {
-		t.Error("expected ctx deadline error")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := tel.Shutdown(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("Shutdown = %v, want the provider's context.Canceled", err)
 	}
 }
 

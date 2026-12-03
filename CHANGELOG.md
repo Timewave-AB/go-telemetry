@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 0.1.0
 - **Breaking:** The built-in plain-text log format now quotes an attribute key or group name that is empty, isn't valid UTF-8, or holds a space, `=`, `"` or a non-printable character such as a newline, so a key built from untrusted input can't forge a field or a log line. Other keys are written as before. A parser of that format must read a quoted key.
 - **Breaking:** The built-in plain-text and JSON log formats now write `trace_id` and `span_id` on every record logged inside a span. A parser that refuses unknown fields must accept the two. Both formats also follow the `slog.Handler` contract for a zero record time, a group without a key and a `LogValuer` that returns a group.
 - **Breaking:** `Init` returns an error for a `TraceSampleRatio` below 0 or above 1, or NaN, where it read such a value as 0 or 1. Set it to a value from 0 to 1. Both 0 and 1 always sample, and the README says what the values between them do.

@@ -154,3 +154,42 @@ Read most (opens and searches):
 - `internal/core/options.go` 1
 - `internal/core/otlp_traces.go` 1
 - `run-tests.sh` 1
+
+## Reading cost, chunk cf5a7f6ec2ab, finished 2026-12-02T16:32:59Z
+
+55462 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `README.md` 3
+- `.github/pull_request_template.md` 1
+- `CHANGELOG.md` 1
+- `internal/core/level.go` 1
+
+## Reading cost, chunk d6846a4c2c52, finished 2026-12-02T16:36:05Z
+
+139114 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `renovate.json` 2
+- `.github/workflows/test.yml` 1
+- `README.md` 1
+- `go.mod` 1
+
+## Reading cost, chunk 0486afd25b0e, finished 2026-12-02T16:46:12Z
+
+62636 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `internal/core/handler_text_test.go` 7
+- `internal/core/handler_text.go` 3
+- `README.md` 2
+- `CHANGELOG.md` 1
+- `compose.yml` 1
+- `internal/core/handler_builtin.go` 1
+- `internal/core/handler_json.go` 1
+- `run-tests.sh` 1
+
+## Reading cost reset, 2026-12-03T08:35:59Z

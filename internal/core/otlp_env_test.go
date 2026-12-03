@@ -82,26 +82,32 @@ func TestEndpointVariableAloneDoesNotTurnExportOn(t *testing.T) {
 	}
 }
 
-// OTLPInsecure decides whether TLS is used, whatever the environment says.
-func TestInsecureVariablesNeverOverrideOTLPInsecure(t *testing.T) {
-	t.Run("the variables can't turn TLS off", func(t *testing.T) {
-		recv, addr := startHTTPReceiver(t)
-		t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "true")
-		t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+addr)
+// TLS is the default, and the certificate variable names the collector's CA.
+func TestDefaultOptionsDeliverOverTLS(t *testing.T) {
+	for _, transport := range []Transport{TransportGRPC, TransportHTTP} {
+		t.Run(transport.String(), func(t *testing.T) {
+			recv, addr, certFile := startTLSReceiver(t, transport)
+			t.Setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", certFile)
 
-		emitEverySignal(t, Options{
-			ServiceName:  "env-svc",
-			LogHandlers:  discardLogs(),
-			OTLPEndpoint: addr,
-			Transport:    TransportHTTP,
+			emitEverySignal(t, Options{
+				ServiceName:  "env-svc",
+				LogHandlers:  discardLogs(),
+				OTLPEndpoint: addr,
+				Transport:    transport,
+			})
+
+			recv.mu.Lock()
+			defer recv.mu.Unlock()
+			if len(recv.logs) == 0 || len(recv.spans) == 0 || len(recv.metrics) == 0 {
+				t.Errorf("the TLS collector got %d logs, %d spans and %d metrics, want each signal",
+					len(recv.logs), len(recv.spans), len(recv.metrics))
+			}
 		})
+	}
+}
 
-		recv.mu.Lock()
-		defer recv.mu.Unlock()
-		if n := len(recv.logs) + len(recv.spans) + len(recv.metrics); n != 0 {
-			t.Errorf("a collector without TLS got %d exports, want none while OTLPInsecure is false", n)
-		}
-	})
+// OTLPInsecure decides whether TLS is used, whatever the environment says.
+func TestEnvironmentNeverOverridesOTLPInsecure(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		transport Transport
@@ -110,10 +116,30 @@ func TestInsecureVariablesNeverOverrideOTLPInsecure(t *testing.T) {
 		{"grpc", TransportGRPC, startGRPCReceiver},
 		{"http", TransportHTTP, startHTTPReceiver},
 	} {
+		t.Run("the variables can't turn TLS off/"+tc.name, func(t *testing.T) {
+			recv, addr := tc.start(t)
+			t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "true")
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+addr)
+
+			emitEverySignal(t, Options{
+				ServiceName:  "env-svc",
+				LogHandlers:  discardLogs(),
+				OTLPEndpoint: addr,
+				Transport:    tc.transport,
+			})
+
+			recv.mu.Lock()
+			defer recv.mu.Unlock()
+			if n := len(recv.logs) + len(recv.spans) + len(recv.metrics); n != 0 {
+				t.Errorf("a collector without TLS got %d exports, want none while OTLPInsecure is false", n)
+			}
+		})
 		t.Run("the variables can't turn TLS on/"+tc.name, func(t *testing.T) {
 			recv, addr := tc.start(t)
+			_, _, certFile := startTLSReceiver(t, tc.transport)
 			t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "false")
 			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://"+addr)
+			t.Setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", certFile)
 
 			emitEverySignal(t, Options{
 				ServiceName:  "env-svc",

@@ -7,6 +7,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func newMeterProvider(ctx context.Context, opts Options, res *resource.Resource) (*sdkmetric.MeterProvider, error) {
@@ -31,7 +32,7 @@ func newMetricExporter(ctx context.Context, opts Options) (sdkmetric.Exporter, e
 		return opts.MetricExporter, nil
 	}
 	if opts.Transport == TransportHTTP {
-		return otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpointURL(exporterEndpoint(opts, "/v1/metrics")))
+		return otlpmetrichttp.New(ctx, exporterOptions(opts, "/v1/metrics", otlpmetrichttp.WithEndpointURL, otlpmetrichttp.WithTLSClientConfig(nil))...)
 	}
-	return otlpmetricgrpc.New(ctx, otlpmetricgrpc.WithEndpointURL(exporterEndpoint(opts, "/v1/metrics")))
+	return otlpmetricgrpc.New(ctx, exporterOptions(opts, "/v1/metrics", otlpmetricgrpc.WithEndpointURL, otlpmetricgrpc.WithTLSCredentials(insecure.NewCredentials()))...)
 }

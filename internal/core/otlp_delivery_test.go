@@ -2,10 +2,13 @@ package core
 
 import (
 	"context"
+	"encoding/pem"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -89,13 +92,18 @@ func startGRPCReceiver(t *testing.T) (*otlpReceiver, string) {
 		t.Fatalf("listen: %v", err)
 	}
 	r := &otlpReceiver{}
+	srv := r.grpcServer()
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	return r, lis.Addr().String()
+}
+
+func (r *otlpReceiver) grpcServer() *grpc.Server {
 	srv := grpc.NewServer()
 	collogs.RegisterLogsServiceServer(srv, grpcLogs{r: r})
 	coltrace.RegisterTraceServiceServer(srv, grpcTraces{r: r})
 	colmetrics.RegisterMetricsServiceServer(srv, grpcMetrics{r: r})
-	go func() { _ = srv.Serve(lis) }()
-	t.Cleanup(srv.Stop)
-	return r, lis.Addr().String()
+	return srv
 }
 
 // startHTTPReceiver serves OTLP over HTTP/protobuf and returns the
@@ -103,7 +111,13 @@ func startGRPCReceiver(t *testing.T) (*otlpReceiver, string) {
 func startHTTPReceiver(t *testing.T) (*otlpReceiver, string) {
 	t.Helper()
 	r := &otlpReceiver{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	srv := httptest.NewServer(r.httpHandler())
+	t.Cleanup(srv.Close)
+	return r, strings.TrimPrefix(srv.URL, "http://")
+}
+
+func (r *otlpReceiver) httpHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		body, err := io.ReadAll(req.Body)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -136,9 +150,28 @@ func startHTTPReceiver(t *testing.T) (*otlpReceiver, string) {
 		resp, _ := proto.Marshal(out)
 		w.Header().Set("Content-Type", "application/x-protobuf")
 		_, _ = w.Write(resp)
-	}))
+	})
+}
+
+// startTLSReceiver serves OTLP over TLS for transport. It returns the
+// host:port to send to and a PEM file holding the certificate to trust.
+func startTLSReceiver(t *testing.T, transport Transport) (*otlpReceiver, string, string) {
+	t.Helper()
+	r := &otlpReceiver{}
+	handler := r.httpHandler()
+	if transport == TransportGRPC {
+		handler = r.grpcServer()
+	}
+	srv := httptest.NewUnstartedServer(handler)
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
 	t.Cleanup(srv.Close)
-	return r, strings.TrimPrefix(srv.URL, "http://")
+	certFile := filepath.Join(t.TempDir(), "collector.pem")
+	block := &pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}
+	if err := os.WriteFile(certFile, pem.EncodeToMemory(block), 0o600); err != nil {
+		t.Fatalf("write the certificate: %v", err)
+	}
+	return r, strings.TrimPrefix(srv.URL, "https://"), certFile
 }
 
 func resourceServiceName(res *resourcepb.Resource) string {

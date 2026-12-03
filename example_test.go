@@ -56,6 +56,7 @@ func ExampleInit() {
 	tel, err := telemetry.Init(ctx, telemetry.Options{
 		Level:          "info",
 		OTLPEndpoint:   "otel-collector:4317", // empty disables OTLP entirely
+		OTLPInsecure:   false,                 // TLS; set true for a collector without TLS, such as a local one
 		ServiceName:    "queue-worker",
 		ServiceVersion: "",                      // empty → debug.ReadBuildInfo()
 		Transport:      telemetry.TransportGRPC, // default; or TransportHTTP

@@ -7,6 +7,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func newTracerProvider(ctx context.Context, opts Options, res *resource.Resource) (*sdktrace.TracerProvider, error) {
@@ -28,9 +29,9 @@ func newTraceExporter(ctx context.Context, opts Options) (sdktrace.SpanExporter,
 		return opts.TraceExporter, nil
 	}
 	if opts.Transport == TransportHTTP {
-		return otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(exporterEndpoint(opts, "/v1/traces")))
+		return otlptracehttp.New(ctx, exporterOptions(opts, "/v1/traces", otlptracehttp.WithEndpointURL, otlptracehttp.WithTLSClientConfig(nil))...)
 	}
-	return otlptracegrpc.New(ctx, otlptracegrpc.WithEndpointURL(exporterEndpoint(opts, "/v1/traces")))
+	return otlptracegrpc.New(ctx, exporterOptions(opts, "/v1/traces", otlptracegrpc.WithEndpointURL, otlptracegrpc.WithTLSCredentials(insecure.NewCredentials()))...)
 }
 
 // sampler expects a ratio from 0 to 1.

@@ -32,17 +32,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # A patch release must not break its users.
-      - name: Require a minor or major bump for a breaking change
-        if: inputs.bump == 'patch'
-        run: |
-          set -euo pipefail
-          unreleased=$(awk '/^## /{on = ($0 == "## Unreleased")} on' CHANGELOG.md)
-          if grep -q '^- \*\*Breaking:\*\*' <<< "$unreleased"; then
-            echo "::error::CHANGELOG.md has a **Breaking:** entry under ## Unreleased: run the release again with bump minor, or major from v1.0.0 on"
-            exit 1
-          fi
-
       - name: Run tests
         run: ./run-tests.sh
 
@@ -77,6 +66,24 @@ jobs:
           echo "Next tag: $new_tag"
           echo "new_tag=$new_tag" >> "$GITHUB_OUTPUT"
           echo "major=$major" >> "$GITHUB_OUTPUT"
+
+      # A release's entries sit under its own heading, and a patch release must not break its users.
+      - name: Require the changelog's heading for this version
+        env:
+          NEW_TAG: ${{ steps.bump.outputs.new_tag }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          heading="## ${NEW_TAG#v}"
+          if ! grep -qxF "$heading" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '$heading' heading: on main, rename '## Unreleased' to it, add an empty '## Unreleased' above, and run the release again"
+            exit 1
+          fi
+          entries=$(awk -v heading="$heading" '/^## /{on = ($0 == heading)} on' CHANGELOG.md)
+          if [ "$BUMP" = patch ] && grep -q '^- \*\*Breaking:\*\*' <<< "$entries"; then
+            echo "::error::CHANGELOG.md has a **Breaking:** entry under '$heading': a patch release must not break its users, so name the heading for a minor bump, or a major one from v1.0.0 on, and run the release with that bump"
+            exit 1
+          fi
 
       # v2+ modules need a /vN suffix in the go.mod module path.
       # See https://go.dev/ref/mod#major-version-suffixes

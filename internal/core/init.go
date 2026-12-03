@@ -67,10 +67,15 @@ func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...
 	tel.Logger = newLogger(slog.New(&multiHandler{level: level, handlers: outputs, reporter: reporter}))
 	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
 
-	// This record gets no reporter: OnError may use the bundle, which the caller
-	// doesn't hold yet, so a failed write of it must not call OnError.
+	// OnError may use the bundle, which the caller doesn't hold yet, so this
+	// record must not call it: it gets no reporter, and skips the OTLP export,
+	// whose failure would reach OnError. logOutputs always leaves another output.
 	if resErr != nil {
-		unreported := slog.New(&multiHandler{level: level, handlers: outputs})
+		local := outputs
+		if logsOn {
+			local = outputs[:len(outputs)-1] // logOutputs adds the OTLP export last
+		}
+		unreported := slog.New(&multiHandler{level: level, handlers: local})
 		unreported.WarnContext(ctx, "telemetry: resource attributes missing", "error", resErr)
 	}
 	return tel, nil

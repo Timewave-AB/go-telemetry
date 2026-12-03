@@ -145,3 +145,30 @@ func attrMap(attrs []attribute.KeyValue) map[string]string {
 	}
 	return m
 }
+
+// A failed export of the warning would reach OnError through the SDK's error
+// handler, on the batch processor's goroutine, maybe before Init returns.
+func TestResourceWarningStaysOutOfTheOTLPExport(t *testing.T) {
+	var out bytes.Buffer
+	exporter := &fakeLogExporter{}
+	opts := baseOpts()
+	opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
+	opts.LogExporter = exporter
+	tel, err := initWith(context.Background(), opts, io.Discard, resource.WithDetectors(failingDetector{errors.New("user: unknown userid 12345")}))
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	tel.Logger.Info("usable")
+	if err := tel.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	if !strings.Contains(out.String(), "telemetry: resource attributes missing") {
+		t.Errorf("output = %q, want the warning on the log handler", out.String())
+	}
+	exporter.mu.Lock()
+	defer exporter.mu.Unlock()
+	if exporter.n != 1 {
+		t.Errorf("exporter got %d records, want 1: the log call made after Init, without the warning", exporter.n)
+	}
+}

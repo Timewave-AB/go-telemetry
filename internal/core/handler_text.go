@@ -26,7 +26,7 @@ func NewTextHandler(w io.Writer) slog.Handler {
 
 func renderText(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
 	if !r.Time.IsZero() { // slog's contract: a zero time is left out
-		// Seconds, not a fraction: the owner's call in the 0.1.0 release review.
+		// To the second: the JSON format keeps the fraction, for a reader that needs it.
 		b.WriteString(r.Time.UTC().Format(time.RFC3339))
 		b.WriteByte(' ')
 	}

@@ -98,7 +98,7 @@ func TestInitRejectsNegativeMetricExportInterval(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	if want := "telemetry: MetricExportInterval -5s is negative"; err.Error() != want {
+	if want := "telemetry: MetricExportInterval -5s is negative; use zero for the SDK's default"; err.Error() != want {
 		t.Errorf("error = %q, want %q", err, want)
 	}
 }
@@ -122,7 +122,7 @@ func TestInitRejectsOTLPEndpointWithPath(t *testing.T) {
 // An endpoint the exporters can't parse would leave the address and TLS to
 // the OTEL_EXPORTER_OTLP_* variables.
 func TestInitRejectsOTLPEndpointThatIsNoHostAndPort(t *testing.T) {
-	for _, endpoint := range []string{"collector:abc", "col lector", "collector\n", "fe80::1%eth0", "user:pw@collector", "collector?x"} {
+	for _, endpoint := range []string{"collector:abc", "col lector", "collector\n", "fe80::1%eth0", "user:pw@collector", "collector?x", ":4317", "collector:", "collector:99999", "collector:0", "["} {
 		t.Run(endpoint, func(t *testing.T) {
 			opts := baseOpts()
 			opts.OTLPEndpoint = endpoint
@@ -133,6 +133,34 @@ func TestInitRejectsOTLPEndpointThatIsNoHostAndPort(t *testing.T) {
 			if want := "telemetry: OTLPEndpoint is not a valid host[:port]"; err.Error() != want {
 				t.Errorf("error = %q, want %q", err, want)
 			}
+		})
+	}
+}
+
+func TestInitAcceptsOrdinaryOTLPEndpoints(t *testing.T) {
+	endpoints := []string{
+		"collector",
+		"my_collector:4317",
+		"collector.example.com.:4317",
+		"otel-collector.observability.svc.cluster.local:4317",
+		"10.0.0.1:4317",
+		"::1",
+		"[::1]:4317",
+		"xn--bcher-kva.example:65535",
+		"collector:1",
+	}
+	for _, endpoint := range endpoints {
+		t.Run(endpoint, func(t *testing.T) {
+			opts := baseOpts()
+			opts.OTLPEndpoint = endpoint
+			tel, err := Init(context.Background(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A cancelled context keeps Shutdown from waiting on a collector that isn't there.
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			_ = tel.Shutdown(ctx)
 		})
 	}
 }

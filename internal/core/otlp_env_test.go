@@ -176,7 +176,8 @@ func wantNoExport(t *testing.T, who string, recv *otlpReceiver) {
 }
 
 // emitEverySignal starts a bundle, emits one log record, span and metric, and
-// shuts the bundle down, which flushes them. An export error is the test's to judge.
+// shuts the bundle down, which flushes them. It ignores Shutdown's error: each
+// test checks what its collector got.
 func emitEverySignal(t *testing.T, opts Options) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

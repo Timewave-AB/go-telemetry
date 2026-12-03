@@ -29,8 +29,8 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 	return initWith(ctx, opts, os.Stdout, hostAndProcess()...)
 }
 
-// initWith is Init with its effects as arguments, so a test can read the
-// default output and pass a resource detector that fails.
+// initWith is Init with stdout and the resource detectors as arguments, so a
+// test can read the default output and pass a detector that fails.
 func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...resource.Option) (*Telemetry, error) {
 	level, err := validate(opts)
 	if err != nil {
@@ -67,8 +67,8 @@ func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...
 	tel.Logger = newLogger(slog.New(&multiHandler{level: level, handlers: outputs, reporter: reporter}))
 	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
 
-	// Logged with no reporter, so not even a failed write of it calls OnError:
-	// OnError may use the bundle, which the caller doesn't hold yet.
+	// This record gets no reporter: OnError may use the bundle, which the caller
+	// doesn't hold yet, so a failed write of it must not call OnError.
 	if resErr != nil {
 		unreported := slog.New(&multiHandler{level: level, handlers: outputs})
 		unreported.WarnContext(ctx, "telemetry: resource attributes missing", "error", resErr)
@@ -94,7 +94,7 @@ func validate(opts Options) (slog.Level, error) {
 		return 0, fmt.Errorf("telemetry: TraceSampleRatio %v is outside 0 to 1", opts.TraceSampleRatio)
 	}
 	if opts.MetricExportInterval < 0 {
-		return 0, fmt.Errorf("telemetry: MetricExportInterval %v is negative", opts.MetricExportInterval)
+		return 0, fmt.Errorf("telemetry: MetricExportInterval %v is negative; use zero for the SDK's default", opts.MetricExportInterval)
 	}
 	if err := validateOTLPEndpoint(opts); err != nil {
 		return 0, err

@@ -99,8 +99,8 @@ func neverBlocks(t *testing.T, addr string, transport Transport, reached <-chan 
 	})
 	t.Logf("%s: %d calls took %s", transport, 2*blockingCalls, time.Since(start))
 
-	// A collector no exporter reached wouldn't prove anything: the exporters
-	// must have met it before Shutdown runs.
+	// A collector no exporter reached wouldn't prove anything: wait for the
+	// signals it expects before Shutdown runs.
 	awaitReached(t, reached, want)
 
 	ctx, cancel := context.WithTimeout(context.Background(), blockingShutdown)

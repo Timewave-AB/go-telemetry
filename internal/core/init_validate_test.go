@@ -17,6 +17,22 @@ func TestInitRejectsEmptyServiceName(t *testing.T) {
 	}
 }
 
+func TestInitRejectsUnknownLevel(t *testing.T) {
+	for _, level := range []string{"louder-than-shouting", "   "} {
+		t.Run(level, func(t *testing.T) {
+			opts := baseOpts()
+			opts.Level = level
+			_, err := Init(context.Background(), opts)
+			if err == nil {
+				t.Fatal("expected an error for an unknown Level")
+			}
+			if want := fmt.Sprintf("Level %q", level); !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q does not hold %s", err, want)
+			}
+		})
+	}
+}
+
 func TestInitRejectsUnknownTransport(t *testing.T) {
 	opts := baseOpts()
 	opts.Transport = Transport(99)

@@ -1,7 +1,9 @@
 package core
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -12,7 +14,7 @@ import (
 )
 
 // severityRecorder captures the severity of every record that reaches the
-// exporter, so a test can tell what the OTLP leg actually shipped.
+// exporter, so a test can tell what the OTLP export actually shipped.
 type severityRecorder struct {
 	mu   sync.Mutex
 	seen []logsapi.Severity
@@ -36,47 +38,46 @@ func (r *severityRecorder) severities() []logsapi.Severity {
 	return append([]logsapi.Severity(nil), r.seen...)
 }
 
-func TestOTLPLegFiltersBelowConfiguredLevel(t *testing.T) {
+func TestOTLPExportFiltersBelowConfiguredLevel(t *testing.T) {
 	rec := &severityRecorder{}
 
-	stdout, restore := captureStdout(t)
+	var out bytes.Buffer
 	opts := baseOpts()
 	opts.LogExporter = rec
+	opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
 
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
-		restore()
 		t.Fatalf("Init: %v", err)
 	}
 	tel.Logger.Debug("debug-record")
 	tel.Logger.Info("info-record")
 	tel.Shutdown(context.Background())
-	restore()
 
 	for _, sev := range rec.severities() {
 		if sev < logsapi.SeverityInfo {
-			t.Errorf("severity %v was exported at Level=info; OTLP leg is not filtered", sev)
+			t.Errorf("severity %v was exported at Level=info; the OTLP export is not filtered", sev)
 		}
 	}
 	if len(rec.severities()) != 1 {
 		t.Errorf("exported %d records, want 1 (info only): %v", len(rec.severities()), rec.severities())
 	}
-	if strings.Contains(stdout.String(), "debug-record") {
-		t.Errorf("debug reached stdout at Level=info, got %q", stdout.String())
+	if strings.Contains(out.String(), "debug-record") {
+		t.Errorf("debug reached the log handler at Level=info, got %q", out.String())
 	}
 }
 
-func TestOTLPLegExportsEveryLevelAtDebug(t *testing.T) {
+func TestOTLPExportShipsEveryLevelAtDebug(t *testing.T) {
 	rec := &severityRecorder{}
 
-	stdout, restore := captureStdout(t)
+	var out bytes.Buffer
 	opts := baseOpts()
 	opts.Level = "debug"
 	opts.LogExporter = rec
+	opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
 
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
-		restore()
 		t.Fatalf("Init: %v", err)
 	}
 	tel.Logger.Debug("d")
@@ -85,19 +86,18 @@ func TestOTLPLegExportsEveryLevelAtDebug(t *testing.T) {
 	tel.Logger.Warn("w")
 	tel.Logger.Error("e")
 	tel.Shutdown(context.Background())
-	restore()
 
 	if got := len(rec.severities()); got != 5 {
 		t.Errorf("exported %d records, want 5: %v", got, rec.severities())
 	}
-	if !strings.Contains(stdout.String(), "[DEBUG]") {
-		t.Errorf("debug missing from stdout at Level=debug, got %q", stdout.String())
+	if !strings.Contains(out.String(), "[DEBUG]") {
+		t.Errorf("debug missing from the log handler at Level=debug, got %q", out.String())
 	}
 }
 
 // Pins the bridge's level-to-severity mapping, which severityFor recomputes
 // rather than imports: a drift there would otherwise widen exports silently.
-func TestOTLPLegExportsExactSeveritiesPerLevel(t *testing.T) {
+func TestOTLPExportShipsExactSeveritiesPerLevel(t *testing.T) {
 	for _, tc := range []struct {
 		level string
 		want  []logsapi.Severity
@@ -111,12 +111,10 @@ func TestOTLPLegExportsExactSeveritiesPerLevel(t *testing.T) {
 		t.Run(tc.level, func(t *testing.T) {
 			rec := &severityRecorder{}
 
-			_, restore := captureStdout(t)
-			defer restore()
-
 			opts := baseOpts()
 			opts.Level = tc.level
 			opts.LogExporter = rec
+			opts.LogHandlers = discardLogs()
 
 			tel, err := Init(context.Background(), opts)
 			if err != nil {
@@ -146,14 +144,12 @@ func TestOTLPLegExportsExactSeveritiesPerLevel(t *testing.T) {
 
 // Emit does not consult Enabled, so the OnEmit gate is the only thing standing
 // between a direct provider caller and the exporter.
-func TestOTLPLegFiltersDirectProviderEmit(t *testing.T) {
+func TestOTLPExportFiltersDirectProviderEmit(t *testing.T) {
 	rec := &severityRecorder{}
-
-	_, restore := captureStdout(t)
-	defer restore()
 
 	opts := baseOpts()
 	opts.LogExporter = rec
+	opts.LogHandlers = discardLogs()
 
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
@@ -193,14 +189,12 @@ func TestLevelProcessorTreatsUndefinedSeverityAsIndeterminate(t *testing.T) {
 
 // Enabled treats an unset severity as indeterminate, so OnEmit must not then
 // drop it: "cannot tell" has to mean the same thing on both gates.
-func TestOTLPLegKeepsUnsetSeverityOnDirectEmit(t *testing.T) {
+func TestOTLPExportKeepsUnsetSeverityOnDirectEmit(t *testing.T) {
 	rec := &severityRecorder{}
-
-	_, restore := captureStdout(t)
-	defer restore()
 
 	opts := baseOpts()
 	opts.LogExporter = rec
+	opts.LogHandlers = discardLogs()
 
 	tel, err := Init(context.Background(), opts)
 	if err != nil {

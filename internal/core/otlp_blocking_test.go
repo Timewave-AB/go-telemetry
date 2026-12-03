@@ -1,8 +1,10 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"strings"
 	"sync"
@@ -29,11 +31,9 @@ func TestSilentCollectorNeverBlocksTheProgram(t *testing.T) {
 		t.Run(transport.String(), func(t *testing.T) {
 			addr, connected := startSilentCollector(t)
 
-			stdout, restore := captureStdout(t)
-			restoreOnce := sync.OnceValue(func() string { restore(); return stdout.String() })
-			defer restoreOnce()
-
+			var out bytes.Buffer
 			opts := baseOpts()
+			opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
 			opts.OTLPEndpoint = addr
 			opts.Transport = transport
 			opts.MetricExportInterval = 20 * time.Millisecond
@@ -75,10 +75,9 @@ func TestSilentCollectorNeverBlocksTheProgram(t *testing.T) {
 				_ = tel.Shutdown(ctx)
 			})
 
-			out := restoreOnce()
 			for _, msg := range []string{"log-call", "span-call"} {
-				if got := strings.Count(out, `msg="`+msg+`"`); got != blockingCalls {
-					t.Errorf("stdout has %d %q lines, want %d", got, msg, blockingCalls)
+				if got := strings.Count(out.String(), `msg="`+msg+`"`); got != blockingCalls {
+					t.Errorf("the log handler has %d %q lines, want %d", got, msg, blockingCalls)
 				}
 			}
 		})

@@ -28,7 +28,7 @@ func TestJSONHandlerSimpleRecord(t *testing.T) {
 
 func TestJSONHandlerValueKinds(t *testing.T) {
 	h, buf := newJSONHandlerForTest(t)
-	emit(t, h, LevelWarning, "kinds",
+	emit(t, h, LevelWarn, "kinds",
 		slog.String("s", "a \"b\" <c>\n"),
 		slog.Int64("i", -3),
 		slog.Uint64("u", 7),

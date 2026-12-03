@@ -105,7 +105,7 @@ func TestInitRejectsNilLogHandler(t *testing.T) {
 	}
 }
 
-func TestLogHandlersKeepTheOTLPOutput(t *testing.T) {
+func TestLogHandlersKeepTheOTLPExport(t *testing.T) {
 	var text bytes.Buffer
 	exp := &fakeLogExporter{}
 	opts := baseOpts()

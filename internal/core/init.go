@@ -25,17 +25,16 @@ import (
 // Call (*Telemetry).Shutdown to flush exporters; it is idempotent and
 // respects the caller's ctx for its timeout budget.
 func Init(ctx context.Context, opts Options) (*Telemetry, error) {
-	if err := validate(opts); err != nil {
+	return initWith(ctx, opts, hostAndProcess()...)
+}
+
+// initWith is Init with the resource detectors as an argument, so a test can pass one that fails.
+func initWith(ctx context.Context, opts Options, detectors ...resource.Option) (*Telemetry, error) {
+	level, err := validate(opts)
+	if err != nil {
 		return nil, err
 	}
-	level, unknown := parseLogLevel(opts.Level)
-	if unknown {
-		fmt.Fprintf(os.Stderr, "telemetry: unknown log level %q, defaulting to info\n", opts.Level)
-	}
-	res, err := buildResource(opts.ServiceName, resolveServiceVersion(opts.ServiceVersion))
-	if err != nil {
-		return nil, fmt.Errorf("telemetry: build resource: %w", err)
-	}
+	res, resErr := buildResource(ctx, opts.ServiceName, resolveServiceVersion(opts.ServiceVersion), detectors...)
 
 	tel := &Telemetry{
 		loggerProvider: logsnoop.NewLoggerProvider(),
@@ -47,7 +46,7 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 		tracerProvider: tracenoop.NewTracerProvider(),
 	}
 	// Whether logs go to OTLP is decided here and nowhere else: it picks
-	// the provider below and tells buildSlog to add the OTLP output.
+	// the provider below and tells buildSlog to add the OTLP export.
 	logsOn := signalOn(opts, opts.LogExporter != nil)
 	if err := tel.startProviders(ctx, opts, res, level, logsOn); err != nil {
 		_ = tel.started.shutdown(ctx)
@@ -63,26 +62,34 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 	tel.Logger = newLogger(buildSlog(opts, level, tel.loggerProvider, logsOn, reporter))
 	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
 
+	// Logged, not sent to OnError: OnError may use the bundle, which the caller doesn't hold yet.
+	if resErr != nil {
+		tel.Logger.WarnContext(ctx, "telemetry: resource attributes missing", "error", resErr)
+	}
 	return tel, nil
 }
 
-func validate(opts Options) error {
+// validate rejects invalid options, and returns the level that Options.Level names.
+func validate(opts Options) (slog.Level, error) {
 	if opts.ServiceName == "" {
-		return errors.New("telemetry: ServiceName is required")
+		return 0, errors.New("telemetry: ServiceName is required")
 	}
 	if opts.Transport != TransportGRPC && opts.Transport != TransportHTTP {
-		return fmt.Errorf("telemetry: unknown Transport value %d", opts.Transport)
+		return 0, fmt.Errorf("telemetry: unknown Transport value %d", opts.Transport)
 	}
 	for i, h := range opts.LogHandlers {
 		if h == nil {
-			return fmt.Errorf("telemetry: LogHandlers[%d] is nil", i)
+			return 0, fmt.Errorf("telemetry: LogHandlers[%d] is nil", i)
 		}
 	}
 	// Written as a negation so NaN, which fails every comparison, is rejected too.
 	if !(opts.TraceSampleRatio >= 0 && opts.TraceSampleRatio <= 1) {
-		return fmt.Errorf("telemetry: TraceSampleRatio %v is outside 0 to 1", opts.TraceSampleRatio)
+		return 0, fmt.Errorf("telemetry: TraceSampleRatio %v is outside 0 to 1", opts.TraceSampleRatio)
 	}
-	return validateOTLPEndpoint(opts.OTLPEndpoint)
+	if err := validateOTLPEndpoint(opts.OTLPEndpoint); err != nil {
+		return 0, err
+	}
+	return parseLogLevel(opts.Level)
 }
 
 // signalOn reports whether a signal is exported: OTLPEndpoint turns on all
@@ -124,7 +131,7 @@ func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resou
 
 // buildSlog returns the logger behind every log call. Its outputs are
 // opts.LogHandlers, or plain text on stdout when there are none. The OTLP
-// output is added last when logsOn, so every other output has the record
+// export is added last when logsOn, so every other output has the record
 // before OTLP sees it. reporter, if non-nil, receives each output's write errors.
 func buildSlog(opts Options, level slog.Level, lp logsapi.LoggerProvider, logsOn bool, reporter *errorReporter) *slog.Logger {
 	outputs := append([]slog.Handler{}, opts.LogHandlers...)

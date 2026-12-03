@@ -3,24 +3,24 @@ package core
 import (
 	"context"
 	"errors"
-	"os"
+	"log/slog"
 	"sync"
 	"testing"
 )
 
-func TestStdoutWriteErrorReachesOnErrorWithoutOTLP(t *testing.T) {
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("os.Pipe: %v", err)
-	}
-	_ = r.Close()
-	_ = w.Close()
-	orig := os.Stdout
-	os.Stdout = w // every write to a closed file fails
-	defer func() { os.Stdout = orig }()
+// failingWriter fails every write, as a closed file or a full disk does.
+type failingWriter struct{}
 
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+
+func failingLogs() []slog.Handler {
+	return []slog.Handler{NewTextHandler(failingWriter{})}
+}
+
+func TestLogWriteErrorReachesOnErrorWithoutOTLP(t *testing.T) {
 	var got []error
 	opts := baseOpts()
+	opts.LogHandlers = failingLogs()
 	opts.OnError = func(err error) { got = append(got, err) }
 	defer restoreDefaultOtelErrorHandler()
 	tel, err := Init(context.Background(), opts)
@@ -37,19 +37,10 @@ func TestStdoutWriteErrorReachesOnErrorWithoutOTLP(t *testing.T) {
 }
 
 func TestOnErrorMayLogThroughItsOwnBundle(t *testing.T) {
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("os.Pipe: %v", err)
-	}
-	_ = r.Close()
-	_ = w.Close()
-	orig := os.Stdout
-	os.Stdout = w // every write to a closed file fails
-	defer func() { os.Stdout = orig }()
-
 	var tel *Telemetry
 	calls := 0
 	opts := baseOpts()
+	opts.LogHandlers = failingLogs()
 	opts.OnError = func(error) {
 		calls++
 		if calls > 3 {
@@ -58,7 +49,7 @@ func TestOnErrorMayLogThroughItsOwnBundle(t *testing.T) {
 		tel.Logger.Error("reporting a write error")
 	}
 	defer restoreDefaultOtelErrorHandler()
-	tel, err = Init(context.Background(), opts)
+	tel, err := Init(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
@@ -73,25 +64,16 @@ func TestOnErrorMayLogThroughItsOwnBundle(t *testing.T) {
 }
 
 func TestSDKErrorReachesOnErrorOnceWhenOnErrorLogs(t *testing.T) {
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("os.Pipe: %v", err)
-	}
-	_ = r.Close()
-	_ = w.Close()
-	orig := os.Stdout
-	os.Stdout = w // every write to a closed file fails
-	defer func() { os.Stdout = orig }()
-
 	var tel *Telemetry
 	var got []error
 	opts := baseOpts()
+	opts.LogHandlers = failingLogs()
 	opts.OnError = func(err error) {
 		got = append(got, err)
 		tel.Logger.Error("reporting an error")
 	}
 	defer restoreDefaultOtelErrorHandler()
-	tel, err = Init(context.Background(), opts)
+	tel, err := Init(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}

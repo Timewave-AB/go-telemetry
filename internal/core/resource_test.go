@@ -1,16 +1,22 @@
 package core
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 )
 
 func TestBuildResourceCarriesRequiredAttrs(t *testing.T) {
-	res, err := buildResource("queue-worker", "1.2.3")
+	res, err := buildResource(context.Background(), "queue-worker", "1.2.3", hostAndProcess()...)
 	if err != nil {
 		t.Fatalf("buildResource: %v", err)
 	}
@@ -24,7 +30,7 @@ func TestBuildResourceCarriesRequiredAttrs(t *testing.T) {
 }
 
 func TestBuildResourceAutoDetectsHostAndPid(t *testing.T) {
-	res, err := buildResource("api", "0.0.1")
+	res, err := buildResource(context.Background(), "api", "0.0.1", hostAndProcess()...)
 	if err != nil {
 		t.Fatalf("buildResource: %v", err)
 	}
@@ -36,6 +42,72 @@ func TestBuildResourceAutoDetectsHostAndPid(t *testing.T) {
 	}
 	if got := attrs[string(semconv.ProcessPIDKey)]; got != strconv.Itoa(os.Getpid()) {
 		t.Errorf("process.pid = %q, want %q", got, strconv.Itoa(os.Getpid()))
+	}
+}
+
+// failingDetector fails as the SDK's process-owner detector does for a uid
+// without a passwd entry.
+type failingDetector struct{ err error }
+
+func (d failingDetector) Detect(context.Context) (*resource.Resource, error) { return nil, d.err }
+
+func TestBuildResourceKeepsTheRestWhenADetectorFails(t *testing.T) {
+	boom := errors.New("user: unknown userid 12345")
+	res, err := buildResource(context.Background(), "api", "0.0.1",
+		resource.WithDetectors(failingDetector{boom}), resource.WithHost())
+	if !errors.Is(err, boom) {
+		t.Errorf("buildResource error = %v, want the detector's", err)
+	}
+	attrs := attrMap(res.Attributes())
+	if got := attrs[string(semconv.ServiceNameKey)]; got != "api" {
+		t.Errorf("service.name = %q, want %q", got, "api")
+	}
+	wantHost, _ := os.Hostname()
+	if got := attrs[string(semconv.HostNameKey)]; got != wantHost {
+		t.Errorf("host.name = %q, want %q", got, wantHost)
+	}
+}
+
+func TestInitLogsAFailedResourceDetectorOnceAtWarn(t *testing.T) {
+	boom := errors.New("user: unknown userid 12345")
+	var out bytes.Buffer
+	var reported []error
+	opts := baseOpts()
+	opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
+	opts.OnError = func(err error) { reported = append(reported, err) }
+	defer restoreDefaultOtelErrorHandler()
+	tel, err := initWith(context.Background(), opts, resource.WithDetectors(failingDetector{boom}))
+	if err != nil {
+		t.Fatalf("Init: %v, want the bundle despite the failed detector", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], "[WARN]") || !strings.Contains(lines[0], boom.Error()) {
+		t.Errorf("output = %q, want one warn line naming the detector error", out.String())
+	}
+	if len(reported) != 0 {
+		t.Errorf("OnError got %v, want no call", reported)
+	}
+
+	tel.Logger.Info("usable")
+	if !strings.Contains(out.String(), `msg="usable"`) {
+		t.Errorf("output = %q, want the bundle's logger to work", out.String())
+	}
+}
+
+func TestInitLogsNoWarningWhenEveryDetectorSucceeds(t *testing.T) {
+	var out bytes.Buffer
+	opts := baseOpts()
+	opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
+	tel, err := initWith(context.Background(), opts, resource.WithHost())
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	if out.Len() != 0 {
+		t.Errorf("output = %q, want nothing", out.String())
 	}
 }
 

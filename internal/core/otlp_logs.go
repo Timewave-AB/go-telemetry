@@ -70,7 +70,7 @@ func newLogExporter(ctx context.Context, opts Options) (sdklog.Exporter, error) 
 		return opts.LogExporter, nil
 	}
 	if opts.Transport == TransportHTTP {
-		return otlploghttp.New(ctx, exporterOptions(opts, otlploghttp.WithEndpoint, otlploghttp.WithInsecure)...)
+		return otlploghttp.New(ctx, otlploghttp.WithEndpointURL(exporterEndpoint(opts, "/v1/logs")))
 	}
-	return otlploggrpc.New(ctx, exporterOptions(opts, otlploggrpc.WithEndpoint, otlploggrpc.WithInsecure)...)
+	return otlploggrpc.New(ctx, otlploggrpc.WithEndpointURL(exporterEndpoint(opts, "/v1/logs")))
 }

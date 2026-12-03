@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"runtime/debug"
@@ -25,16 +26,19 @@ import (
 // Call (*Telemetry).Shutdown to flush exporters; it is idempotent and
 // respects the caller's ctx for its timeout budget.
 func Init(ctx context.Context, opts Options) (*Telemetry, error) {
-	return initWith(ctx, opts, hostAndProcess()...)
+	return initWith(ctx, opts, os.Stdout, hostAndProcess()...)
 }
 
-// initWith is Init with the resource detectors as an argument, so a test can pass one that fails.
-func initWith(ctx context.Context, opts Options, detectors ...resource.Option) (*Telemetry, error) {
+// initWith is Init with its effects as arguments, so a test can read the
+// default output and pass a resource detector that fails.
+func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...resource.Option) (*Telemetry, error) {
 	level, err := validate(opts)
 	if err != nil {
 		return nil, err
 	}
-	res, resErr := buildResource(ctx, opts.ServiceName, resolveServiceVersion(opts.ServiceVersion), detectors...)
+	build, hasBuild := debug.ReadBuildInfo()
+	version := serviceVersion(opts.ServiceVersion, build, hasBuild)
+	res, resErr := buildResource(ctx, opts.ServiceName, version, detectors...)
 
 	tel := &Telemetry{
 		loggerProvider: logsnoop.NewLoggerProvider(),
@@ -59,7 +63,7 @@ func initWith(ctx context.Context, opts Options, detectors ...resource.Option) (
 		reporter = &errorReporter{onError: opts.OnError}
 		otel.SetErrorHandler(otel.ErrorHandlerFunc(reporter.sdkError))
 	}
-	outputs := logOutputs(opts, tel.loggerProvider, logsOn)
+	outputs := logOutputs(opts, stdout, tel.loggerProvider, logsOn)
 	tel.Logger = newLogger(slog.New(&multiHandler{level: level, handlers: outputs, reporter: reporter}))
 	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
 
@@ -88,6 +92,9 @@ func validate(opts Options) (slog.Level, error) {
 	// Written as a negation so NaN, which fails every comparison, is rejected too.
 	if !(opts.TraceSampleRatio >= 0 && opts.TraceSampleRatio <= 1) {
 		return 0, fmt.Errorf("telemetry: TraceSampleRatio %v is outside 0 to 1", opts.TraceSampleRatio)
+	}
+	if opts.MetricExportInterval < 0 {
+		return 0, fmt.Errorf("telemetry: MetricExportInterval %v is negative", opts.MetricExportInterval)
 	}
 	if err := validateOTLPEndpoint(opts.OTLPEndpoint); err != nil {
 		return 0, err
@@ -135,10 +142,10 @@ func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resou
 // logOutputs returns the outputs behind every log call: opts.LogHandlers, or
 // plain text on stdout when there are none. The OTLP export is added last
 // when logsOn, so every other output has the record before OTLP sees it.
-func logOutputs(opts Options, lp logsapi.LoggerProvider, logsOn bool) []slog.Handler {
+func logOutputs(opts Options, stdout io.Writer, lp logsapi.LoggerProvider, logsOn bool) []slog.Handler {
 	outputs := append([]slog.Handler{}, opts.LogHandlers...)
 	if len(outputs) == 0 {
-		outputs = append(outputs, NewTextHandler(os.Stdout))
+		outputs = append(outputs, NewTextHandler(stdout))
 	}
 	if logsOn {
 		outputs = append(outputs, otelslog.NewHandler(opts.ServiceName, otelslog.WithLoggerProvider(lp)))
@@ -146,16 +153,14 @@ func logOutputs(opts Options, lp logsapi.LoggerProvider, logsOn bool) []slog.Han
 	return outputs
 }
 
-// resolveServiceVersion prefers the explicit value; falls back to
-// debug.ReadBuildInfo; final fallback "unknown" so the SDK never sees empty.
-func resolveServiceVersion(explicit string) string {
+// serviceVersion returns explicit when set, or else the version of the
+// build, or else "unknown", so that the SDK never sees an empty version.
+func serviceVersion(explicit string, build *debug.BuildInfo, hasBuild bool) string {
 	if explicit != "" {
 		return explicit
 	}
-	if info, ok := debug.ReadBuildInfo(); ok {
-		if v := info.Main.Version; v != "" && v != "(devel)" {
-			return v
-		}
+	if hasBuild && build.Main.Version != "" && build.Main.Version != "(devel)" {
+		return build.Main.Version
 	}
 	return "unknown"
 }

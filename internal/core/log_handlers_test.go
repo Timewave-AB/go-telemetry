@@ -10,14 +10,13 @@ import (
 )
 
 func TestInitWithoutLogHandlersWritesPlainTextToStdout(t *testing.T) {
-	stdout, restore := captureStdout(t)
-	tel, err := Init(context.Background(), baseOpts())
+	var stdout bytes.Buffer
+	tel, err := initWith(context.Background(), baseOpts(), &stdout, hostAndProcess()...)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
 	tel.Logger.Info("hello", "n", 1)
 	_ = tel.Shutdown(context.Background())
-	restore()
 
 	if got := stdout.String(); !strings.HasSuffix(got, ` [INFO] msg="hello" n=1`+"\n") {
 		t.Errorf("stdout = %q, want the plain-text line", got)
@@ -25,17 +24,15 @@ func TestInitWithoutLogHandlersWritesPlainTextToStdout(t *testing.T) {
 }
 
 func TestLogHandlersReplaceStdout(t *testing.T) {
-	stdout, restore := captureStdout(t)
-	var text, jsonOut bytes.Buffer
+	var stdout, text, jsonOut bytes.Buffer
 	opts := baseOpts()
 	opts.LogHandlers = []slog.Handler{NewTextHandler(&text), NewJSONHandler(&jsonOut)}
-	tel, err := Init(context.Background(), opts)
+	tel, err := initWith(context.Background(), opts, &stdout, hostAndProcess()...)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
 	tel.Logger.With("svc", "a").Info("hello", "n", 1)
 	_ = tel.Shutdown(context.Background())
-	restore()
 
 	if got := stdout.String(); got != "" {
 		t.Errorf("stdout = %q, want nothing once LogHandlers is set", got)

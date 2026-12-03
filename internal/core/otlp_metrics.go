@@ -31,7 +31,7 @@ func newMetricExporter(ctx context.Context, opts Options) (sdkmetric.Exporter, e
 		return opts.MetricExporter, nil
 	}
 	if opts.Transport == TransportHTTP {
-		return otlpmetrichttp.New(ctx, exporterOptions(opts, otlpmetrichttp.WithEndpoint, otlpmetrichttp.WithInsecure)...)
+		return otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpointURL(exporterEndpoint(opts, "/v1/metrics")))
 	}
-	return otlpmetricgrpc.New(ctx, exporterOptions(opts, otlpmetricgrpc.WithEndpoint, otlpmetricgrpc.WithInsecure)...)
+	return otlpmetricgrpc.New(ctx, otlpmetricgrpc.WithEndpointURL(exporterEndpoint(opts, "/v1/metrics")))
 }

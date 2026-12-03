@@ -5,7 +5,6 @@ import (
 	"sync"
 	"testing"
 
-	logsapi "go.opentelemetry.io/otel/log"
 	logsnoop "go.opentelemetry.io/otel/log/noop"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -105,6 +104,3 @@ func TestTraceExporterOverrideReceivesSpans(t *testing.T) {
 		t.Error("override TraceExporter received no spans")
 	}
 }
-
-// keep otel/log import used in older test code paths
-var _ logsapi.LoggerProvider = (logsapi.LoggerProvider)(nil)

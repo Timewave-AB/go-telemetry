@@ -44,7 +44,7 @@ type Options struct {
 
 	// LogExporter overrides the OTLP log exporter. Set this to plug in a
 	// test exporter or a non-OTLP backend. When set, OTLPEndpoint /
-	// Transport / OTLPSecure are ignored for logs.
+	// Transport / OTLPInsecure are ignored for logs.
 	LogExporter sdklog.Exporter
 
 	// LogHandlers are the outputs every log call writes to, in order,
@@ -60,12 +60,15 @@ type Options struct {
 	MetricExporter sdkmetric.Exporter
 
 	// MetricExportInterval controls how often metrics are pushed to the
-	// collector. Zero uses the SDK default (60s).
+	// collector. Zero uses the SDK default (60s). Init returns an error for
+	// a negative value.
 	MetricExportInterval time.Duration
 
 	// OnError, if set, receives async errors from the OTel SDK (exporter
 	// failures, dropped batches) and the write errors of each log output,
-	// LogHandlers included. When nil, errors are silently discarded.
+	// LogHandlers included. When nil, a write error is dropped, and an SDK
+	// error goes to OpenTelemetry's own error handler, which by default prints
+	// it to stderr through Go's log package.
 	//
 	// Setting OnError causes Init to install otel.SetErrorHandler — the
 	// only OTel global Init ever touches, and only on opt-in. The SDK has
@@ -84,14 +87,16 @@ type Options struct {
 	// its export lock, so ending another span of it there deadlocks.
 	OnError func(error)
 
-	// OTLPEndpoint is the host[:port] of the collector, without a scheme;
-	// an IPv6 host goes in brackets when it has a port. When the port is
-	// omitted, it defaults to 4317 for TransportGRPC and 4318 for
-	// TransportHTTP. Empty disables OTLP export.
+	// OTLPEndpoint is the host[:port] of the collector, without a scheme or
+	// a path: Init returns an error for either. An IPv6 host goes in
+	// brackets when it has a port. When the port is omitted, it defaults to
+	// 4317 for TransportGRPC and 4318 for TransportHTTP. Empty disables OTLP
+	// export.
 	OTLPEndpoint string
 
-	// OTLPSecure controls whether the OTLP exporter uses TLS.
-	OTLPSecure bool
+	// OTLPInsecure sends to the collector without TLS, as a collector on
+	// localhost or in the same pod usually expects. The zero value uses TLS.
+	OTLPInsecure bool
 
 	// ServiceName is required.
 	ServiceName string

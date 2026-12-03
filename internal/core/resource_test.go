@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"strconv"
@@ -76,7 +77,7 @@ func TestInitLogsAFailedResourceDetectorOnceAtWarn(t *testing.T) {
 	opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
 	opts.OnError = func(err error) { reported = append(reported, err) }
 	defer restoreDefaultOtelErrorHandler()
-	tel, err := initWith(context.Background(), opts, resource.WithDetectors(failingDetector{boom}))
+	tel, err := initWith(context.Background(), opts, io.Discard, resource.WithDetectors(failingDetector{boom}))
 	if err != nil {
 		t.Fatalf("Init: %v, want the bundle despite the failed detector", err)
 	}
@@ -106,7 +107,7 @@ func TestFailedWriteOfTheResourceWarningNeverCallsOnError(t *testing.T) {
 		tel.Logger.Error("reporting a write error")
 	}
 	defer restoreDefaultOtelErrorHandler()
-	tel, err := initWith(context.Background(), opts, resource.WithDetectors(failingDetector{errors.New("user: unknown userid 12345")}))
+	tel, err := initWith(context.Background(), opts, io.Discard, resource.WithDetectors(failingDetector{errors.New("user: unknown userid 12345")}))
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
@@ -126,7 +127,7 @@ func TestInitLogsNoWarningWhenEveryDetectorSucceeds(t *testing.T) {
 	var out bytes.Buffer
 	opts := baseOpts()
 	opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
-	tel, err := initWith(context.Background(), opts, resource.WithHost())
+	tel, err := initWith(context.Background(), opts, io.Discard, resource.WithHost())
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}

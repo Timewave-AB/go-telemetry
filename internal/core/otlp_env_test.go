@@ -1,0 +1,155 @@
+package core
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// The README's "Environment variables" section promises what these tests check.
+
+func TestHeadersVariableAuthenticatesEverySignal(t *testing.T) {
+	var mu sync.Mutex
+	got := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		got[req.URL.Path] = req.Header.Get("Authorization")
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Basic%20dXNlcjpwYXNz")
+
+	emitEverySignal(t, Options{
+		ServiceName:  "env-svc",
+		LogHandlers:  discardLogs(),
+		OTLPEndpoint: strings.TrimPrefix(srv.URL, "http://"),
+		OTLPInsecure: true,
+		Transport:    TransportHTTP,
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	for _, path := range []string{"/v1/logs", "/v1/traces", "/v1/metrics"} {
+		if got[path] != "Basic dXNlcjpwYXNz" {
+			t.Errorf("%s got Authorization %q, want %q", path, got[path], "Basic dXNlcjpwYXNz")
+		}
+	}
+}
+
+func TestResourceAttributesVariableAddsToTheResourceAndOptionsWin(t *testing.T) {
+	recv, addr := startHTTPReceiver(t)
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=staging,service.name=from-env")
+
+	emitEverySignal(t, Options{
+		ServiceName:  "env-svc",
+		LogHandlers:  discardLogs(),
+		OTLPEndpoint: addr,
+		OTLPInsecure: true,
+		Transport:    TransportHTTP,
+	})
+
+	recv.mu.Lock()
+	defer recv.mu.Unlock()
+	if len(recv.logs) == 0 {
+		t.Fatal("the collector got no logs")
+	}
+	attrs := map[string]string{}
+	for _, kv := range recv.logs[0].Resource.GetAttributes() {
+		attrs[kv.Key] = kv.Value.GetStringValue()
+	}
+	if attrs["deployment.environment.name"] != "staging" {
+		t.Errorf("deployment.environment.name = %q, want staging from the variable", attrs["deployment.environment.name"])
+	}
+	if attrs["service.name"] != "env-svc" {
+		t.Errorf("service.name = %q, want env-svc from Options", attrs["service.name"])
+	}
+}
+
+func TestEndpointVariableAloneDoesNotTurnExportOn(t *testing.T) {
+	recv, addr := startHTTPReceiver(t)
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+addr)
+
+	emitEverySignal(t, Options{ServiceName: "env-svc", LogHandlers: discardLogs(), Transport: TransportHTTP})
+
+	recv.mu.Lock()
+	defer recv.mu.Unlock()
+	if n := len(recv.logs) + len(recv.spans) + len(recv.metrics); n != 0 {
+		t.Errorf("the collector got %d exports, want none while OTLPEndpoint is empty", n)
+	}
+}
+
+// OTLPInsecure decides whether TLS is used, whatever the environment says.
+func TestInsecureVariablesNeverOverrideOTLPInsecure(t *testing.T) {
+	t.Run("the variables can't turn TLS off", func(t *testing.T) {
+		recv, addr := startHTTPReceiver(t)
+		t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "true")
+		t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+addr)
+
+		emitEverySignal(t, Options{
+			ServiceName:  "env-svc",
+			LogHandlers:  discardLogs(),
+			OTLPEndpoint: addr,
+			Transport:    TransportHTTP,
+		})
+
+		recv.mu.Lock()
+		defer recv.mu.Unlock()
+		if n := len(recv.logs) + len(recv.spans) + len(recv.metrics); n != 0 {
+			t.Errorf("a collector without TLS got %d exports, want none while OTLPInsecure is false", n)
+		}
+	})
+	for _, tc := range []struct {
+		name      string
+		transport Transport
+		start     func(*testing.T) (*otlpReceiver, string)
+	}{
+		{"grpc", TransportGRPC, startGRPCReceiver},
+		{"http", TransportHTTP, startHTTPReceiver},
+	} {
+		t.Run("the variables can't turn TLS on/"+tc.name, func(t *testing.T) {
+			recv, addr := tc.start(t)
+			t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "false")
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://"+addr)
+
+			emitEverySignal(t, Options{
+				ServiceName:  "env-svc",
+				LogHandlers:  discardLogs(),
+				OTLPEndpoint: addr,
+				OTLPInsecure: true,
+				Transport:    tc.transport,
+			})
+
+			recv.mu.Lock()
+			defer recv.mu.Unlock()
+			if len(recv.logs) == 0 || len(recv.spans) == 0 || len(recv.metrics) == 0 {
+				t.Errorf("a collector without TLS got %d logs, %d spans and %d metrics, want each signal",
+					len(recv.logs), len(recv.spans), len(recv.metrics))
+			}
+		})
+	}
+}
+
+// emitEverySignal starts a bundle, emits one log record, span and metric, and
+// shuts the bundle down, which flushes them. An export error is the test's to judge.
+func emitEverySignal(t *testing.T, opts Options) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tel, err := Init(ctx, opts)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	counter, err := tel.Meter.Int64Counter("env.count")
+	if err != nil {
+		t.Fatalf("Int64Counter: %v", err)
+	}
+	spanCtx, spanLog := tel.Tracer.Start(ctx, "env-span")
+	spanLog.Info("env-record")
+	counter.Add(spanCtx, 1)
+	spanLog.Span().End()
+	_ = tel.Shutdown(ctx)
+}

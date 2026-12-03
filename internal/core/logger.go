@@ -54,7 +54,7 @@ func (l *Logger) InfoContext(ctx context.Context, msg string, args ...any) {
 	l.log.InfoContext(ctx, msg, args...)
 }
 
-// WarnContext logs at warning level with ctx, so the record correlates to the span in it.
+// WarnContext logs at warn level with ctx, so the record correlates to the span in it.
 func (l *Logger) WarnContext(ctx context.Context, msg string, args ...any) {
 	l.log.WarnContext(ctx, msg, args...)
 }

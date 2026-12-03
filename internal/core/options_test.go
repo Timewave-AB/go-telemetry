@@ -40,3 +40,23 @@ func TestResolveOTLPEndpointAutofillsPort(t *testing.T) {
 		})
 	}
 }
+
+func TestExporterEndpoint(t *testing.T) {
+	cases := []struct {
+		name string
+		opts Options
+		path string
+		want string
+	}{
+		{"TLS unless OTLPInsecure", Options{OTLPEndpoint: "collector"}, "/v1/traces", "https://collector:4317/v1/traces"},
+		{"no TLS with OTLPInsecure", Options{OTLPEndpoint: "collector:4318", OTLPInsecure: true, Transport: TransportHTTP}, "/v1/logs", "http://collector:4318/v1/logs"},
+		{"an IPv6 host keeps its brackets", Options{OTLPEndpoint: "::1"}, "/v1/metrics", "https://[::1]:4317/v1/metrics"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := exporterEndpoint(c.opts, c.path); got != c.want {
+				t.Errorf("exporterEndpoint = %q, want %q", got, c.want)
+			}
+		})
+	}
+}

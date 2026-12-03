@@ -52,7 +52,9 @@ func TestOTLPExportFiltersBelowConfiguredLevel(t *testing.T) {
 	}
 	tel.Logger.Debug("debug-record")
 	tel.Logger.Info("info-record")
-	tel.Shutdown(context.Background())
+	if err := tel.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
 
 	for _, sev := range rec.severities() {
 		if sev < logsapi.SeverityInfo {

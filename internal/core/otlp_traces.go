@@ -28,9 +28,9 @@ func newTraceExporter(ctx context.Context, opts Options) (sdktrace.SpanExporter,
 		return opts.TraceExporter, nil
 	}
 	if opts.Transport == TransportHTTP {
-		return otlptracehttp.New(ctx, exporterOptions(opts, otlptracehttp.WithEndpoint, otlptracehttp.WithInsecure)...)
+		return otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(exporterEndpoint(opts, "/v1/traces")))
 	}
-	return otlptracegrpc.New(ctx, exporterOptions(opts, otlptracegrpc.WithEndpoint, otlptracegrpc.WithInsecure)...)
+	return otlptracegrpc.New(ctx, otlptracegrpc.WithEndpointURL(exporterEndpoint(opts, "/v1/traces")))
 }
 
 // sampler expects a ratio from 0 to 1.

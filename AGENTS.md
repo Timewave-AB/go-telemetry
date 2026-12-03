@@ -8,6 +8,14 @@
   ~/.claude/bin/run-heavy ~/.claude/bin/mutate-changes --prefix 'common="$(git rev-parse --path-format=absolute --git-common-dir)"; docker compose run --rm -v "$PWD:$PWD" -v "$common:$common" -w "$PWD" $(printenv | sed -n "s/^\(GIT_CONFIG_[A-Z0-9_]*\)=.*/-e \1/p") test sh -c '\''git config --global --add safe.directory "*" && exec "$@"'\'' sh'
   ```
 
+## Finding your way
+
+Read a part, not a whole file:
+
+- `README.md`: list its sections with `grep -n '^##' README.md`, then read the one you need.
+- `internal/core/`: each file is named for what it holds, tests included. List the folder, then search for the name you need with `grep -n` before you open a file.
+- Tests run with `./run-tests.sh`. You don't need to read it or `compose.yml` to run them.
+
 ## Project principles
 
 None yet.

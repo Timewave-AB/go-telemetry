@@ -106,8 +106,10 @@ func TestDefaultOptionsDeliverOverTLS(t *testing.T) {
 	}
 }
 
-// OTLPInsecure decides whether TLS is used, whatever the environment says.
-func TestEnvironmentNeverOverridesOTLPInsecure(t *testing.T) {
+// OTLPEndpoint and OTLPInsecure decide where the export goes and whether TLS
+// is used, whatever the environment says. Each case has a collector with TLS
+// and one without: Options names one, the variables the other.
+func TestEnvironmentNeverOverridesTheEndpointOrOTLPInsecure(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		transport Transport
@@ -117,45 +119,59 @@ func TestEnvironmentNeverOverridesOTLPInsecure(t *testing.T) {
 		{"http", TransportHTTP, startHTTPReceiver},
 	} {
 		t.Run("the variables can't turn TLS off/"+tc.name, func(t *testing.T) {
-			recv, addr := tc.start(t)
+			plain, plainAddr := tc.start(t)
+			withTLS, tlsAddr, certFile := startTLSReceiver(t, tc.transport)
+			t.Setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", certFile)
 			t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "true")
-			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+addr)
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://"+plainAddr)
 
 			emitEverySignal(t, Options{
 				ServiceName:  "env-svc",
 				LogHandlers:  discardLogs(),
-				OTLPEndpoint: addr,
+				OTLPEndpoint: tlsAddr,
 				Transport:    tc.transport,
 			})
 
-			recv.mu.Lock()
-			defer recv.mu.Unlock()
-			if n := len(recv.logs) + len(recv.spans) + len(recv.metrics); n != 0 {
-				t.Errorf("a collector without TLS got %d exports, want none while OTLPInsecure is false", n)
-			}
+			wantEverySignal(t, "the collector Options names, with TLS", withTLS)
+			wantNoExport(t, "the collector the variables name, without TLS", plain)
 		})
 		t.Run("the variables can't turn TLS on/"+tc.name, func(t *testing.T) {
-			recv, addr := tc.start(t)
-			_, _, certFile := startTLSReceiver(t, tc.transport)
-			t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "false")
-			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://"+addr)
+			plain, plainAddr := tc.start(t)
+			withTLS, tlsAddr, certFile := startTLSReceiver(t, tc.transport)
 			t.Setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", certFile)
+			t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "false")
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://"+tlsAddr)
 
 			emitEverySignal(t, Options{
 				ServiceName:  "env-svc",
 				LogHandlers:  discardLogs(),
-				OTLPEndpoint: addr,
+				OTLPEndpoint: plainAddr,
 				OTLPInsecure: true,
 				Transport:    tc.transport,
 			})
 
-			recv.mu.Lock()
-			defer recv.mu.Unlock()
-			if len(recv.logs) == 0 || len(recv.spans) == 0 || len(recv.metrics) == 0 {
-				t.Errorf("a collector without TLS got %d logs, %d spans and %d metrics, want each signal",
-					len(recv.logs), len(recv.spans), len(recv.metrics))
-			}
+			wantEverySignal(t, "the collector Options names, without TLS", plain)
+			wantNoExport(t, "the collector the variables name, with TLS", withTLS)
 		})
+	}
+}
+
+func wantEverySignal(t *testing.T, who string, recv *otlpReceiver) {
+	t.Helper()
+	recv.mu.Lock()
+	defer recv.mu.Unlock()
+	if len(recv.logs) == 0 || len(recv.spans) == 0 || len(recv.metrics) == 0 {
+		t.Errorf("%s got %d logs, %d spans and %d metrics, want each signal",
+			who, len(recv.logs), len(recv.spans), len(recv.metrics))
+	}
+}
+
+func wantNoExport(t *testing.T, who string, recv *otlpReceiver) {
+	t.Helper()
+	recv.mu.Lock()
+	defer recv.mu.Unlock()
+	if n := len(recv.logs) + len(recv.spans) + len(recv.metrics); n != 0 {
+		t.Errorf("%s got %d exports, want none", who, n)
 	}
 }
 

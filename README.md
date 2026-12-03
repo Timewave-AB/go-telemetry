@@ -197,7 +197,8 @@ jobs.Add(ctx, 1)
 
 - `OTLPEndpoint` is `host[:port]` without a scheme or a path: `Init` returns
   an error for a URL such as `http://collector:4318`, and for
-  `collector:4318/v1/logs`.
+  `collector:4318/v1/logs`. An IPv6 address with a zone, such as
+  `fe80::1%eth0`, isn't supported.
 - If `OTLPEndpoint` has no port, the default port for the chosen transport
   is filled in automatically.
 - Setting a per-signal exporter override enables that signal even when

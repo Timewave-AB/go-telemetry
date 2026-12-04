@@ -8,7 +8,7 @@ import (
 	logsapi "go.opentelemetry.io/otel/log"
 )
 
-// slog convention: higher value = more important.
+// The five log levels, as slog orders them: a higher value is more important.
 const (
 	LevelDebug   = slog.LevelDebug // -4
 	LevelVerbose = slog.Level(-2)

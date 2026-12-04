@@ -1,0 +1,66 @@
+package telemetry
+
+import (
+	"io"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// NewTextHandler returns the built-in plain-text handler, which writes each
+// record to w as a single human-readable line:
+//
+//	2026-05-24T14:02:11Z [INFO] msg="..." key=value key2="value 2"
+//
+// The timestamp is RFC 3339 in UTC, to the second. Attributes are sorted alphabetically per record.
+// Groups become dotted key prefixes (group.subgroup.key). A record whose
+// context holds a valid span carries span_id and trace_id among the attributes.
+// A key that could forge a field or a line, such as one holding a space or a
+// newline, is quoted like a value.
+func NewTextHandler(w io.Writer) slog.Handler {
+	return newBuiltinHandler(w, renderText)
+}
+
+func renderText(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
+	if !r.Time.IsZero() { // slog's contract: a zero time is left out
+		// To the second: the JSON format keeps the fraction, for a reader that needs it.
+		b.WriteString(r.Time.UTC().Format(time.RFC3339))
+		b.WriteByte(' ')
+	}
+	b.WriteByte('[')
+	b.WriteString(levelName(r.Level))
+	b.WriteString(`] msg=`)
+	writeValue(b, slog.StringValue(r.Message))
+	for _, a := range attrs {
+		b.WriteByte(' ')
+		writeKey(b, a.key)
+		b.WriteByte('=')
+		writeValue(b, a.value)
+	}
+}
+
+// writeKey writes a key bare unless it could forge a field or a line, in which
+// case it quotes it like a value.
+func writeKey(b *strings.Builder, key string) {
+	if key != "" && utf8.ValidString(key) && !strings.ContainsFunc(key, isUnsafeKeyRune) {
+		b.WriteString(key)
+		return
+	}
+	b.WriteString(strconv.Quote(key))
+}
+
+func isUnsafeKeyRune(r rune) bool {
+	return r == ' ' || r == '=' || r == '"' || !strconv.IsPrint(r)
+}
+
+// writeValue writes a value so it can never run into the next field: only
+// text that cannot hold a separator goes out bare.
+func writeValue(b *strings.Builder, v slog.Value) {
+	text, form := valueText(v)
+	if form == formQuoted {
+		text = strconv.Quote(text)
+	}
+	b.WriteString(text)
+}

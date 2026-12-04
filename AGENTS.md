@@ -13,7 +13,7 @@
 Read a part, not a whole file:
 
 - `README.md`: list its sections with `grep -n '^##' README.md`, then read the one you need.
-- `internal/core/`: find a function, type or test with `grep -rn '<its name>' internal/core`, then read around the line it prints.
+- The Go files in the root: find a function, type or test with `grep -n '<its name>' *.go`, then read around the line it prints.
 - `run-tests.sh` and `compose.yml`: running the tests doesn't need either read.
 
 ## Project principles

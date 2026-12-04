@@ -2,6 +2,7 @@ package telemetry_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/Timewave-AB/go-telemetry"
@@ -85,7 +86,27 @@ func TestPublicAPISurface(t *testing.T) {
 		telemetry.LevelError,
 	}
 
-	// SpanLogger type alias is reachable.
 	var _ *telemetry.SpanLogger = spanLog
 	var _ telemetry.OTelHandles = h
+}
+
+// pkg.go.dev shows no field or method of an alias of an internal package's type.
+func TestPublicTypesAreDefinedInThisPackage(t *testing.T) {
+	for _, v := range []any{
+		telemetry.Logger{},
+		telemetry.OTelHandles{},
+		telemetry.Options{},
+		telemetry.SpanLogger{},
+		telemetry.Telemetry{},
+		telemetry.Tracer{},
+		telemetry.TransportGRPC,
+	} {
+		typ := reflect.TypeOf(v)
+		t.Run(typ.Name(), func(t *testing.T) {
+			const want = "github.com/Timewave-AB/go-telemetry"
+			if got := typ.PkgPath(); got != want {
+				t.Errorf("defined in %q, want %q", got, want)
+			}
+		})
+	}
 }

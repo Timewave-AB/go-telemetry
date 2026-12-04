@@ -18,7 +18,6 @@
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 22 | 0.1.1 |  |  | **Reject an `OTLPEndpoint` with an unbalanced bracket, as the README says `Init` does for a value that isn't a valid host and port.** | 2 | 2 | 2 | 4 | 3 | code health by 2, 3 by 1 | 4.8 |
-| 21 | 0.1.1 |  |  | **Define the public types in the root package, so pkg.go.dev shows `Options`' fields and every method.** | 3 | 2 | 3 | 6 | 6 | 3 by 3 | 1.0 |
 
 ## Details
 
@@ -40,19 +39,3 @@ Touches:
 
 - `otlp_exporter_config.go`: `validateOTLPEndpoint`, `resolveOTLPEndpoint` (small)
 - `init_validate_test.go`: `TestInitRejectsOTLPEndpointThatIsNoHostAndPort` (small), `TestInitAcceptsOrdinaryOTLPEndpoints` (small)
-
-### 21. Define the public types in the root package, so pkg.go.dev shows `Options`' fields and every method.
-
-`telemetry.go` aliases `Options`, `Logger`, `SpanLogger`, `Tracer` and `Telemetry` from `internal/core`. pkg.go.dev renders such an alias without fields or methods (Go issue 44905), checked on v0.0.3 at https://pkg.go.dev/github.com/Timewave-AB/go-telemetry during the release review of 0.1.0. An IDE and the README still show them. The owner chose on 2026-12-03 to ship 0.1.0 with the aliases and fix this in 0.1.1; replacing an alias with a type of the same name doesn't break callers. Keep `internal/core` unexported helpers out of the public surface when the types move.
-
-Touches:
-
-- `telemetry.go`
-- `api_test.go`
-- `internal/core/options.go`: lines 36-124
-- `internal/core/bundle.go`
-- `internal/core/logger.go`
-- `internal/core/tracer.go`
-- `internal/core/init.go`: lines 22-82
-
-The change in `internal/core` is not predictable: it depends on whether the root package wraps the types of `internal/core` or takes over their definitions and methods. So the files that define the five types are listed whole, and where the definitions move, their tests in `internal/core` change too.

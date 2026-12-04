@@ -10,9 +10,10 @@ import (
 
 // exporterEndpoint is the one place that turns Options into the URL an OTLP
 // exporter sends to. Its scheme turns TLS on or off whatever
-// OTEL_EXPORTER_OTLP_INSECURE or the endpoint variable says. exporterOptions
-// handles the certificate variables. path is the signal's OTLP/HTTP path,
-// which gRPC ignores.
+// OTEL_EXPORTER_OTLP_INSECURE or the endpoint variable says. The OTLP exporters
+// read the certificate variables, and only under OTLPInsecure does
+// exporterOptions override them, by turning TLS off. path is the signal's
+// OTLP/HTTP path, which gRPC ignores.
 func exporterEndpoint(opts Options, path string) string {
 	scheme := "https"
 	if opts.OTLPInsecure {

@@ -18,7 +18,6 @@
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 22 | 0.1.1 |  |  | **Reject an `OTLPEndpoint` with an unbalanced bracket, as the README says `Init` does for a value that isn't a valid host and port.** | 2 | 2 | 2 | 4 | 3 | code health by 2, 3 by 1 | 4.8 |
-| 23 | 0.1.1 |  |  | **Say in `exporterEndpoint`'s comment that the SDK reads the certificate variables, and that `exporterOptions` only overrides them under `OTLPInsecure`.** | 1 | 2 | 1 | 2 | 1 | code health by 1 | 2.6 |
 | 21 | 0.1.1 |  |  | **Define the public types in the root package, so pkg.go.dev shows `Options`' fields and every method.** | 3 | 2 | 3 | 6 | 6 | 3 by 3 | 1.0 |
 
 ## Details
@@ -41,18 +40,6 @@ Touches:
 
 - `internal/core/otlp_exporter_config.go`: `validateOTLPEndpoint`, `resolveOTLPEndpoint` (small)
 - `internal/core/init_validate_test.go`: `TestInitRejectsOTLPEndpointThatIsNoHostAndPort` (small), `TestInitAcceptsOrdinaryOTLPEndpoints` (small)
-
-### 23. Say in `exporterEndpoint`'s comment that the SDK reads the certificate variables, and that `exporterOptions` only overrides them under `OTLPInsecure`.
-
-The comment at `internal/core/otlp_exporter_config.go:13` says "exporterOptions handles the certificate variables". `exporterOptions` (`:27`) never reads them: it only appends the exporter's no-TLS option under `OTLPInsecure`, so that a certificate variable can't turn TLS back on. The OpenTelemetry SDK reads `OTEL_EXPORTER_OTLP_CERTIFICATE` and the client certificate and key variables when `OTLPInsecure` is false, as the README's "Environment variables" section says. A comprehension seat read the comment as crediting `exporterOptions` with certificate handling the SDK does, and two more named the certificate claim at `exporterOptions` as resting on SDK behaviour the repo can't show.
-
-The comment sits in a place the seats found hard to read, so the change makes that place easier to read: one sentence that names who reads the variables and when they are overridden. A comment only, so the release is a patch.
-
-Scores: L 1, a comment of two lines. E 2, only review reads a comment. I 1, cosmetic. S 1. Code health by 1.
-
-Touches:
-
-- `internal/core/otlp_exporter_config.go`: `exporterEndpoint` (small)
 
 ### 21. Define the public types in the root package, so pkg.go.dev shows `Options`' fields and every method.
 

@@ -193,3 +193,20 @@ Read most (opens and searches):
 - `run-tests.sh` 1
 
 ## Reading cost reset, 2026-12-03T08:35:59Z
+
+## Reading cost, chunk a4a3c25ff9f7, finished 2026-12-03T14:49:41Z
+
+220769 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `README.md` 9
+- `internal/core/handler_text_test.go` 3
+- `internal/core/init_test.go` 3
+- `api_test.go` 2
+- `internal/core/handler_text.go` 2
+- `internal/core/init.go` 2
+- `internal/core/options.go` 2
+- `AGENTS.md` 1
+- `CHANGELOG.md` 1
+- `compose.yml` 1

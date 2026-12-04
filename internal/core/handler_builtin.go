@@ -12,7 +12,7 @@ import (
 )
 
 // builtinHandler writes each record as one line in a built-in format. It
-// enables every level: multiHandler applies Options.Level before it.
+// enables every level: multiHandler applies the levelGate before it.
 type builtinHandler struct {
 	writer io.Writer
 	render func(b *strings.Builder, r slog.Record, attrs []groupedAttr)

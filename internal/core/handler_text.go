@@ -1,7 +1,6 @@
 package core
 
 import (
-	"fmt"
 	"io"
 	"log/slog"
 	"strconv"
@@ -56,26 +55,12 @@ func isUnsafeKeyRune(r rune) bool {
 	return r == ' ' || r == '=' || r == '"' || !strconv.IsPrint(r)
 }
 
-// writeValue writes a value so it can never run into the next field. Only kinds
-// whose rendering cannot contain a separator go out bare; everything else is
-// quoted, which keeps a kind added later safe without revisiting this.
+// writeValue writes a value so it can never run into the next field: only
+// text that cannot hold a separator goes out bare.
 func writeValue(b *strings.Builder, v slog.Value) {
-	switch v.Kind() {
-	case slog.KindInt64:
-		b.WriteString(strconv.FormatInt(v.Int64(), 10))
-	case slog.KindUint64:
-		b.WriteString(strconv.FormatUint(v.Uint64(), 10))
-	case slog.KindBool:
-		b.WriteString(strconv.FormatBool(v.Bool()))
-	case slog.KindFloat64:
-		b.WriteString(strconv.FormatFloat(v.Float64(), 'g', -1, 64))
-	case slog.KindDuration:
-		b.WriteString(v.Duration().String())
-	case slog.KindTime:
-		b.WriteString(v.Time().UTC().Format(time.RFC3339Nano))
-	case slog.KindString:
-		b.WriteString(strconv.Quote(v.String()))
-	default:
-		b.WriteString(strconv.Quote(fmt.Sprint(v.Any())))
+	text, form := valueText(v)
+	if form == formQuoted {
+		text = strconv.Quote(text)
 	}
+	b.WriteString(text)
 }

@@ -2,17 +2,15 @@ package core
 
 import (
 	"context"
-	"log/slog"
 
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
-	logsapi "go.opentelemetry.io/otel/log"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/sdk/resource"
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource, level slog.Level) (*sdklog.LoggerProvider, error) {
+func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource, gate levelGate) (*sdklog.LoggerProvider, error) {
 	exp, err := newLogExporter(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -23,47 +21,32 @@ func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource
 			// queues the record and drops the oldest when the queue is full.
 			// TestSilentCollectorNeverBlocksTheProgram fails if a log call waits.
 			Processor: sdklog.NewBatchProcessor(exp),
-			min:       severityFor(level),
+			gate:      gate,
 		}),
 		sdklog.WithResource(res),
 	), nil
 }
 
-// levelProcessor keeps records below min out of the OTLP export. Enabled is what
-// the slog bridge consults, and OnEmit is called independently of it, so both
-// have to hold the line.
+// levelProcessor applies Options.Level in front of the OTLP export; levelGate
+// says why the export needs a gate of its own. The SDK calls Enabled and
+// OnEmit independently of each other, so both ask the gate.
 type levelProcessor struct {
 	sdklog.Processor
-	min logsapi.Severity
+	gate levelGate
 }
 
 var _ sdklog.Processor = levelProcessor{}
 
 func (p levelProcessor) Enabled(_ context.Context, param sdklog.EnabledParameters) bool {
-	// The SDK documents an unset severity as indeterminate; OnEmit keeps such
-	// records for the same reason, so both gates answer "cannot tell" alike.
-	if param.Severity == logsapi.SeverityUndefined {
-		return true
-	}
-
-	return param.Severity >= p.min
+	return p.gate.passesSeverity(param.Severity)
 }
 
 func (p levelProcessor) OnEmit(ctx context.Context, record *sdklog.Record) error {
-	if sev := record.Severity(); sev != logsapi.SeverityUndefined && sev < p.min {
+	if !p.gate.passesSeverity(record.Severity()) {
 		return nil
 	}
 
 	return p.Processor.OnEmit(ctx, record)
-}
-
-// severityFor mirrors the otelslog bridge's slog.Level-to-severity offset, so
-// the threshold lands on the same boundary the bridge stamps onto records.
-// TestOTLPExportShipsExactSeveritiesPerLevel fails if the bridge's offset moves.
-func severityFor(level slog.Level) logsapi.Severity {
-	const offset = slog.Level(logsapi.SeverityDebug) - slog.LevelDebug
-
-	return logsapi.Severity(level + offset)
 }
 
 func newLogExporter(ctx context.Context, opts Options) (sdklog.Exporter, error) {

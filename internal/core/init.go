@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime/debug"
+	"slices"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
@@ -21,7 +22,8 @@ import (
 
 // Init builds a Telemetry bundle. Init never reads or writes OTel globals
 // unless Options.OnError is set (in which case otel.SetErrorHandler is
-// installed so SDK errors reach the caller).
+// installed so SDK errors reach the caller). The SDK has one such handler per
+// process, so the last Init that sets OnError gets every bundle's SDK errors.
 //
 // Call (*Telemetry).Shutdown to flush exporters; it is idempotent and
 // respects the caller's ctx for its timeout budget.
@@ -31,8 +33,21 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 
 // initWith is Init with stdout and the resource detectors as arguments, so a
 // test can read the default output and pass a detector that fails.
+//
+// Its steps run in this order, each for a reason:
+//
+//  1. validate, before anything is started, so a bad option leaves nothing to
+//     shut down.
+//  2. The resource, which every provider needs. A failed detector doesn't stop
+//     Init: step 6 warns of it.
+//  3. signalsOn, the one decision of which signals are exported. Steps 4 and 5
+//     both read it, so the provider and the log outputs can't disagree.
+//  4. The providers. Until here Init may fail, and no error reaches OnError.
+//  5. The error handler, then the logger and tracer, which need the providers
+//     and the reporter.
+//  6. The resource warning, last, since it is logged through the outputs.
 func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...resource.Option) (*Telemetry, error) {
-	level, err := validate(opts)
+	gate, err := validate(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -49,10 +64,8 @@ func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...
 		),
 		tracerProvider: tracenoop.NewTracerProvider(),
 	}
-	// Whether logs go to OTLP is decided here and nowhere else: it picks
-	// the provider below and tells logOutputs to add the OTLP export.
-	logsOn := signalOn(opts, opts.LogExporter != nil)
-	if err := tel.startProviders(ctx, opts, res, level, logsOn); err != nil {
+	on := signalsOn(opts)
+	if err := tel.startProviders(ctx, opts, res, gate, on); err != nil {
 		_ = tel.started.shutdown(ctx)
 		return nil, err
 	}
@@ -63,26 +76,22 @@ func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...
 		reporter = &errorReporter{onError: opts.OnError}
 		otel.SetErrorHandler(otel.ErrorHandlerFunc(reporter.sdkError))
 	}
-	outputs := logOutputs(opts, stdout, tel.loggerProvider, logsOn)
-	tel.Logger = newLogger(slog.New(&multiHandler{level: level, handlers: outputs, reporter: reporter}))
+	local, all := logOutputs(opts, stdout, tel.loggerProvider, on.logs)
+	tel.Logger = newLogger(slog.New(&multiHandler{gate: gate, handlers: all, reporter: reporter}))
 	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
 
 	// OnError may use the bundle, which the caller doesn't hold yet, so this
-	// record must not call it: it gets no reporter, and skips the OTLP export,
-	// whose failure would reach OnError. logOutputs always leaves another output.
+	// record must not call it: it gets no reporter, and goes to the local
+	// outputs only, since a failed OTLP export would reach OnError.
 	if resErr != nil {
-		local := outputs
-		if logsOn {
-			local = outputs[:len(outputs)-1] // logOutputs adds the OTLP export last
-		}
-		unreported := slog.New(&multiHandler{level: level, handlers: local})
+		unreported := slog.New(&multiHandler{gate: gate, handlers: local})
 		unreported.WarnContext(ctx, "telemetry: resource attributes missing", "error", resErr)
 	}
 	return tel, nil
 }
 
-// validate rejects invalid options, and returns the level that Options.Level names.
-func validate(opts Options) (slog.Level, error) {
+// validate rejects invalid options, and returns the gate that Options.Level names.
+func validate(opts Options) (levelGate, error) {
 	if opts.ServiceName == "" {
 		return 0, errors.New("telemetry: ServiceName is required")
 	}
@@ -104,28 +113,39 @@ func validate(opts Options) (slog.Level, error) {
 	if err := validateOTLPEndpoint(opts); err != nil {
 		return 0, err
 	}
-	return parseLogLevel(opts.Level)
+	level, err := parseLogLevel(opts.Level)
+	return levelGate(level), err
 }
 
-// signalOn reports whether a signal is exported: OTLPEndpoint turns on all
+// signals says which of the three signals are exported.
+type signals struct {
+	logs, traces, metrics bool
+}
+
+// signalsOn decides which signals are exported: OTLPEndpoint turns on all
 // three, and a signal's exporter override turns on that one alone, so a
 // test can enable a single signal without a collector.
-func signalOn(opts Options, hasOverride bool) bool {
-	return opts.OTLPEndpoint != "" || hasOverride
+func signalsOn(opts Options) signals {
+	all := opts.OTLPEndpoint != ""
+	return signals{
+		logs:    all || opts.LogExporter != nil,
+		traces:  all || opts.TraceExporter != nil,
+		metrics: all || opts.MetricExporter != nil,
+	}
 }
 
 // startProviders replaces the noop provider of each signal that is on with
 // an SDK one. On an error, the caller shuts down those already in t.started.
-func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resource.Resource, level slog.Level, logsOn bool) error {
-	if logsOn {
-		lp, err := newLoggerProvider(ctx, opts, res, level)
+func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resource.Resource, gate levelGate, on signals) error {
+	if on.logs {
+		lp, err := newLoggerProvider(ctx, opts, res, gate)
 		if err != nil {
 			return fmt.Errorf("telemetry: logs: %w", err)
 		}
 		t.loggerProvider = lp
 		t.started.add(lp)
 	}
-	if signalOn(opts, opts.TraceExporter != nil) {
+	if on.traces {
 		tp, err := newTracerProvider(ctx, opts, res)
 		if err != nil {
 			return fmt.Errorf("telemetry: traces: %w", err)
@@ -133,7 +153,7 @@ func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resou
 		t.tracerProvider = tp
 		t.started.add(tp)
 	}
-	if signalOn(opts, opts.MetricExporter != nil) {
+	if on.metrics {
 		mp, err := newMeterProvider(ctx, opts, res)
 		if err != nil {
 			return fmt.Errorf("telemetry: metrics: %w", err)
@@ -144,18 +164,20 @@ func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resou
 	return nil
 }
 
-// logOutputs returns the outputs behind every log call: opts.LogHandlers, or
-// plain text on stdout when there are none. The OTLP export is added last
-// when logsOn, so every other output has the record before OTLP sees it.
-func logOutputs(opts Options, stdout io.Writer, lp logsapi.LoggerProvider, logsOn bool) []slog.Handler {
-	outputs := append([]slog.Handler{}, opts.LogHandlers...)
-	if len(outputs) == 0 {
-		outputs = append(outputs, NewTextHandler(stdout))
+// logOutputs returns the outputs behind every log call, twice. local holds
+// opts.LogHandlers, or plain text on stdout when there are none, so it is
+// never empty. all is local followed by the OTLP export when logsOn, so
+// every other output has the record before OTLP sees it; otherwise it is local.
+func logOutputs(opts Options, stdout io.Writer, lp logsapi.LoggerProvider, logsOn bool) (local, all []slog.Handler) {
+	local = append([]slog.Handler{}, opts.LogHandlers...)
+	if len(local) == 0 {
+		local = append(local, NewTextHandler(stdout))
 	}
-	if logsOn {
-		outputs = append(outputs, otelslog.NewHandler(opts.ServiceName, otelslog.WithLoggerProvider(lp)))
+	if !logsOn {
+		return local, local
 	}
-	return outputs
+	otlp := otelslog.NewHandler(opts.ServiceName, otelslog.WithLoggerProvider(lp))
+	return local, append(slices.Clone(local), otlp)
 }
 
 // serviceVersion returns explicit when set, or else the version of the

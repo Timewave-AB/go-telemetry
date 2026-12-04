@@ -34,13 +34,14 @@ func TestJSONHandlerValueKinds(t *testing.T) {
 		slog.Uint64("u", 7),
 		slog.Bool("b", true),
 		slog.Float64("f", 1.5),
+		slog.Float64("inf", math.Inf(1)),
 		slog.Float64("nan", math.NaN()),
 		slog.Duration("d", 1500*time.Millisecond),
 		slog.Time("t", time.Date(2026, 1, 2, 3, 4, 5, 6, time.FixedZone("x", 3600))),
 		slog.Any("err", errors.New("boom")),
 	)
 	want := `{"time":"2026-05-24T14:02:11Z","level":"WARN","msg":"kinds",` +
-		`"b":true,"d":"1.5s","err":"boom","f":1.5,"i":-3,"nan":"NaN",` +
+		`"b":true,"d":"1.5s","err":"boom","f":1.5,"i":-3,"inf":"+Inf","nan":"NaN",` +
 		`"s":"a \"b\" <c>\n","t":"2026-01-02T02:04:05.000000006Z","u":7}` + "\n"
 	if got := buf.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)

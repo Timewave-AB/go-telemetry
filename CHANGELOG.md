@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.1
+
 - `Init` returns an error for an `OTLPEndpoint` with an unbalanced bracket, such as `[::1`, `::1]` or `[collector`, or with brackets around a host that is not an IPv6 address, such as `[collector]`, where it used to strip the bracket and export to the address left over. Write the endpoint as `host[:port]`, with brackets only around an IPv6 address: `::1`, `[::1]` and `[::1]:4317` still work.
 - pkg.go.dev now shows the fields of `Options` and `OTelHandles`, and the methods of `Logger`, `SpanLogger`, `Tracer`, `Telemetry` and `Transport`. The package defines these types itself, where they were aliases of internal ones. No code needs to change.
 

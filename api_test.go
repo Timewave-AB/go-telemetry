@@ -90,10 +90,8 @@ func TestPublicAPISurface(t *testing.T) {
 	var _ telemetry.OTelHandles = h
 }
 
-// pkg.go.dev shows a type's fields and methods only where this package
-// defines it: an alias of a type in an internal package renders empty.
+// pkg.go.dev shows no field or method of an alias of an internal package's type.
 func TestPublicTypesAreDefinedInThisPackage(t *testing.T) {
-	const want = "github.com/Timewave-AB/go-telemetry"
 	for _, v := range []any{
 		telemetry.Logger{},
 		telemetry.OTelHandles{},
@@ -104,8 +102,11 @@ func TestPublicTypesAreDefinedInThisPackage(t *testing.T) {
 		telemetry.TransportGRPC,
 	} {
 		typ := reflect.TypeOf(v)
-		if got := typ.PkgPath(); got != want {
-			t.Errorf("%s is defined in %q, want %q", typ.Name(), got, want)
-		}
+		t.Run(typ.Name(), func(t *testing.T) {
+			const want = "github.com/Timewave-AB/go-telemetry"
+			if got := typ.PkgPath(); got != want {
+				t.Errorf("defined in %q, want %q", got, want)
+			}
+		})
 	}
 }

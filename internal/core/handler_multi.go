@@ -6,13 +6,14 @@ import (
 	"log/slog"
 )
 
-// multiHandler fans a record that passes gate out to every handler, in the
-// order logOutputs gives them: the OTLP export comes last. Errors are joined,
-// never short-circuited: one failing handler must not suppress the others.
+// multiHandler fans a record that passes gate out to each handler that
+// enables its level, in the order of handlers. Where the OTLP export is among
+// them, logOutputs has put it last. Errors are joined, never short-circuited:
+// one failing handler must not suppress the others.
 type multiHandler struct {
 	gate     levelGate
 	handlers []slog.Handler
-	reporter *errorReporter // nil when Options.OnError is unset: write errors are then dropped
+	reporter *errorReporter // nil when Options.OnError is unset
 }
 
 func (m *multiHandler) Enabled(ctx context.Context, lvl slog.Level) bool {

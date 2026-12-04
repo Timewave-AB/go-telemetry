@@ -8,17 +8,18 @@ import (
 	"time"
 )
 
-// valueForm says how a built-in format writes a value's text. Each format
-// maps the three forms to its own syntax, so a kind is classified once, in
-// valueText, for both.
+// valueForm says how the two built-in formats, text and JSON, write a value.
+// Each format maps the three forms to its own syntax, so valueText classifies
+// a kind once for both.
 type valueForm int
 
 const (
-	// formQuoted is any text: it may hold a separator, so both formats quote
-	// it. It is the zero value, so a kind added later is quoted.
+	// formQuoted is a value that may hold a separator, so both formats quote
+	// it. valueText gives it to every kind it doesn't name, so a kind added
+	// later is quoted.
 	formQuoted valueForm = iota
-	// formBare is text that holds no separator but isn't a JSON literal: text
-	// writes it bare, and JSON as a string.
+	// formBare is a value that holds no separator but isn't a JSON literal:
+	// the text format writes it bare, and JSON as a string.
 	formBare
 	// formLiteral is a number or a boolean that JSON has a literal for: both
 	// formats write it bare.

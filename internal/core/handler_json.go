@@ -41,8 +41,8 @@ func renderJSON(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
 	b.WriteByte('}')
 }
 
-// writeJSONValue writes numbers and booleans as JSON's own, and every other
-// value as a string.
+// writeJSONValue writes a formLiteral value as JSON's own literal, and every
+// other value as a string.
 func writeJSONValue(b *strings.Builder, v slog.Value) {
 	text, form := valueText(v)
 	if form == formLiteral {

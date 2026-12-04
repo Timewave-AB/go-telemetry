@@ -210,3 +210,20 @@ Read most (opens and searches):
 - `AGENTS.md` 1
 - `CHANGELOG.md` 1
 - `compose.yml` 1
+
+## Reading cost, chunk 7b7c757139a1, finished 2026-12-04T01:42:23Z
+
+175144 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `internal/core/handler_multi.go` 4
+- `internal/core/init.go` 4
+- `internal/core/handler_builtin.go` 3
+- `internal/core/handler_json.go` 3
+- `internal/core/handler_text.go` 3
+- `internal/core/options.go` 3
+- `internal/core/otlp_logs.go` 3
+- `README.md` 2
+- `internal/core/bundle.go` 2
+- `internal/core/level.go` 2

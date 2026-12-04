@@ -47,7 +47,8 @@ func validateOTLPEndpoint(opts Options) error {
 	if strings.Contains(endpoint, "/") {
 		return errors.New("telemetry: OTLPEndpoint must be host[:port], without a path such as /v1/logs")
 	}
-	// resolveOTLPEndpoint trims a bracket from either end, so the host comparison below can't see one there.
+	// resolveOTLPEndpoint trims brackets from a value that has no port, so the
+	// host comparison below can't see a stray one there.
 	if hasStrayBracket(endpoint) {
 		return errors.New("telemetry: OTLPEndpoint is not a valid host[:port]")
 	}
@@ -69,8 +70,8 @@ func validateOTLPEndpoint(opts Options) error {
 }
 
 // hasStrayBracket reports whether a bracket sits anywhere but in the one pair
-// around a whole IPv6 host, as in "[::1]" and "[::1]:4317". Brackets around
-// any other host, such as "[collector]", are refused as well.
+// around a whole host that holds a colon, as in "[::1]" and "[::1]:4317". A
+// bracketed host without a colon, such as "[collector]", counts as stray too.
 func hasStrayBracket(endpoint string) bool {
 	rest := endpoint
 	if strings.HasPrefix(endpoint, "[") {

@@ -34,15 +34,17 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 // initWith is Init with stdout and the resource detectors as arguments, so a
 // test can read the default output and pass a detector that fails.
 //
-// Its steps run in this order, each for a reason:
+// The order of its steps:
 //
 //  1. validate, before anything is started, so a bad option leaves nothing to
 //     shut down.
 //  2. The resource, which every provider needs. A failed detector doesn't stop
 //     Init: step 6 warns of it.
 //  3. signalsOn, the one decision of which signals are exported. Steps 4 and 5
-//     both read it, so the provider and the log outputs can't disagree.
-//  4. The providers. Until here Init may fail, and no error reaches OnError.
+//     both read it, so the logger provider and the log outputs can't disagree.
+//  4. The providers, before the error handler: where one fails to start, Init
+//     returns the error, and has not replaced the process's error handler for
+//     a bundle that doesn't exist.
 //  5. The error handler, then the logger and tracer, which need the providers
 //     and the reporter.
 //  6. The resource warning, last, since it is logged through the outputs.
@@ -164,10 +166,11 @@ func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resou
 	return nil
 }
 
-// logOutputs returns the outputs behind every log call, twice. local holds
-// opts.LogHandlers, or plain text on stdout when there are none, so it is
-// never empty. all is local followed by the OTLP export when logsOn, so
-// every other output has the record before OTLP sees it; otherwise it is local.
+// logOutputs returns two lists of log outputs. local holds opts.LogHandlers,
+// or plain text on stdout when there are none, so it is never empty; the
+// startup warning goes to it alone. all is behind every log call: local,
+// followed by the OTLP export when logsOn, so every other output has the
+// record before OTLP sees it.
 func logOutputs(opts Options, stdout io.Writer, lp logsapi.LoggerProvider, logsOn bool) (local, all []slog.Handler) {
 	local = append([]slog.Handler{}, opts.LogHandlers...)
 	if len(local) == 0 {

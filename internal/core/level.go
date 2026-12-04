@@ -41,7 +41,7 @@ func (g levelGate) passes(lvl slog.Level) bool {
 func (g levelGate) passesSeverity(sev logsapi.Severity) bool {
 	// The otelslog bridge stamps a slog level onto a record as a severity at
 	// this offset, so the gate must use the same one.
-	// TestOTLPExportShipsExactSeveritiesPerLevel fails if the bridge's moves.
+	// TestOTLPExportShipsExactSeveritiesPerLevel fails if the bridge's offset moves.
 	const bridgeOffset = slog.Level(logsapi.SeverityDebug) - slog.LevelDebug
 
 	return sev == logsapi.SeverityUndefined || sev >= logsapi.Severity(slog.Level(g)+bridgeOffset)

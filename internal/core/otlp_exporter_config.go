@@ -47,8 +47,14 @@ func validateOTLPEndpoint(opts Options) error {
 	if strings.Contains(endpoint, "/") {
 		return errors.New("telemetry: OTLPEndpoint must be host[:port], without a path such as /v1/logs")
 	}
+	// resolveOTLPEndpoint trims brackets, so the host comparison below never sees a stray one.
+	if hasStrayBracket(endpoint) {
+		return errors.New("telemetry: OTLPEndpoint is not a valid host[:port]")
+	}
 	// An exporter skips a URL it can't parse, and the OTEL_EXPORTER_OTLP_*
-	// variables would then decide the address and TLS.
+	// variables would then decide the address and TLS. The parse refuses an
+	// IPv6 zone, a space and a control character. The host comparison refuses
+	// what the parser moves out of the host: a userinfo, a "?" and a "#".
 	u, err := url.Parse(exporterEndpoint(opts, ""))
 	if err != nil || u.Host != resolveOTLPEndpoint(endpoint, opts.Transport) {
 		return errors.New("telemetry: OTLPEndpoint is not a valid host[:port]")
@@ -59,6 +65,20 @@ func validateOTLPEndpoint(opts Options) error {
 		return errors.New("telemetry: OTLPEndpoint is not a valid host[:port]")
 	}
 	return nil
+}
+
+// hasStrayBracket reports a bracket outside the one pair that may enclose the
+// whole host, as in "[::1]" and "[::1]:4317".
+func hasStrayBracket(endpoint string) bool {
+	rest := endpoint
+	if strings.HasPrefix(endpoint, "[") {
+		host, afterHost, closed := strings.Cut(endpoint[1:], "]")
+		if !closed || (afterHost != "" && afterHost[0] != ':') {
+			return true
+		}
+		rest = host + afterHost
+	}
+	return strings.ContainsAny(rest, "[]")
 }
 
 // resolveOTLPEndpoint appends the default port for the transport when the

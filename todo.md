@@ -19,7 +19,6 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 22 | 0.1.1 |  |  | **Reject an `OTLPEndpoint` with an unbalanced bracket, as the README says `Init` does for a value that isn't a valid host and port.** | 2 | 2 | 2 | 4 | 3 | code health by 2, 3 by 1 | 4.8 |
 | 23 | 0.1.1 |  |  | **Say in `exporterEndpoint`'s comment that the SDK reads the certificate variables, and that `exporterOptions` only overrides them under `OTLPInsecure`.** | 1 | 2 | 1 | 2 | 1 | code health by 1 | 2.6 |
-| 20 | 0.1.1 |  | owner | **Reach the comprehension floor: give error reporting, the `Level` gate and value rendering one owner each in `internal/core`.** | 3 | 2 | 3 | 6 | 6 | code health by 5 | 1.8 |
 | 21 | 0.1.1 |  |  | **Define the public types in the root package, so pkg.go.dev shows `Options`' fields and every method.** | 3 | 2 | 3 | 6 | 6 | 3 by 3 | 1.0 |
 
 ## Details
@@ -54,33 +53,6 @@ Scores: L 1, a comment of two lines. E 2, only review reads a comment. I 1, cosm
 Touches:
 
 - `internal/core/otlp_exporter_config.go`: `exporterEndpoint` (small)
-
-### 20. Reach the comprehension floor: give error reporting, the `Level` gate and value rendering one owner each in `internal/core`.
-
-The scoring runs on PR #45 put Locality at a mean of 6.88, under the floor of 7.0; Navigation 7.75, Shape 7.38, Self-sufficiency 7.25 and Overall 7.38 hold it. No public behaviour changes. The seats named these places against Locality:
-
-- `internal/core/handler_multi.go:29` errorReporter and `:45` writeError: one atomic counter is shared by every goroutine and by two entry points with different drop rules, in a file named for fan-out, with its deadlock limit documented on `Options.OnError`. Move it to a file of its own, with the whole rule stated beside it.
-- `internal/core/init.go:145` logOutputs, `handler_multi.go:13`, `handler_builtin.go:16`, `otlp_logs.go:35` levelProcessor and `:63` severityFor: the `Level` gate holds only because four places in three files agree, and nothing says why the collector side gates again. Give the gate one owner, and state there who reaches the provider past `multiHandler`.
-- `internal/core/handler_json.go:49` writeJSONValue: repeats `writeValue` (`handler_text.go:62`) kind by kind, kept in step only by a comment. Classify a value's kind once.
-- `internal/core/init.go:28` Init and `:64` SetErrorHandler: order-dependent steps, `logsOn` decided apart from the other two signals, and a process-wide error handler where the last Init wins. State the order and its reasons at `Init`.
-- `internal/core/init.go:76` initWith: the startup warning drops the OTLP handler with `outputs[:len(outputs)-1]`, which holds only while `logOutputs` appends that handler last. Both seats of the 0.1.0 release review's paired ruling named it. Have `logOutputs` return the OTLP handler apart from the others.
-
-Scored L 3 for several components, E 2 since the concurrency rule of `errorReporter` is checked mostly by review, and I 3 since every consumer runs this code.
-
-Touches:
-
-- `internal/core/error_reporter.go`
-- `internal/core/handler_multi.go`: lines 10-17 (small), lines 19-54, lines 56-72 (small)
-- `internal/core/init.go`: lines 22-30, lines 52-80, lines 147-159
-- `internal/core/options.go`: lines 67-88 (small)
-- `internal/core/otlp_logs.go`: lines 15-67
-- `internal/core/otlp_level_test.go`: lines 185-226 (small)
-- `internal/core/handler_builtin.go`: lines 14-35 (small)
-- `internal/core/handler_json.go`: lines 47-74
-- `internal/core/handler_text.go`: lines 59-81
-- `internal/core/level.go`
-
-Two of these are not predictable. `error_reporter.go` is a new file whose name the chunk chooses. The `Level` gate's owner may land in `level.go` or in a new file, so `level.go` is listed whole.
 
 ### 21. Define the public types in the root package, so pkg.go.dev shows `Options`' fields and every method.
 

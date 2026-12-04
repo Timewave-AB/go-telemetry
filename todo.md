@@ -24,7 +24,7 @@
 
 ### 22. Reject an `OTLPEndpoint` with an unbalanced bracket, as the README says `Init` does for a value that isn't a valid host and port.
 
-Today `Init` accepts `[::1`, `::1]`, `[collector` and `]collector[`, and exports to `[::1]:4317` or `collector:4317`. `resolveOTLPEndpoint` (`internal/core/otlp_exporter_config.go:66`) fails `net.SplitHostPort` on such a value, then `strings.Trim(endpoint, "[]")` at `:79` strips the stray bracket before `net.JoinHostPort`. `validateOTLPEndpoint` (`:39`) compares the parsed URL's host with that same resolved value at `:53`, so the comparison never sees the bracket. `internal/core/init_validate_test.go:124` pins only a lone `[`, which fails on its empty host.
+Today `Init` accepts `[::1`, `::1]`, `[collector` and `]collector[`, and exports to `[::1]:4317` or `collector:4317`. `resolveOTLPEndpoint` (`otlp_exporter_config.go:66`) fails `net.SplitHostPort` on such a value, then `strings.Trim(endpoint, "[]")` at `:79` strips the stray bracket before `net.JoinHostPort`. `validateOTLPEndpoint` (`:39`) compares the parsed URL's host with that same resolved value at `:53`, so the comparison never sees the bracket. `init_validate_test.go:124` pins only a lone `[`, which fails on its empty host.
 
 It bears on goal 3, "adopts the package, or upgrades it, by reading this README alone": the README's Configuration section and the `Options.OTLPEndpoint` doc say `Init` returns an error for a value that isn't a valid host and port. No maintain goal breaks, since the value resolves to a working address, so the item is not marked `defect`.
 
@@ -38,8 +38,8 @@ Scores: L 2, a few lines in one function, in validation the repo already has. E 
 
 Touches:
 
-- `internal/core/otlp_exporter_config.go`: `validateOTLPEndpoint`, `resolveOTLPEndpoint` (small)
-- `internal/core/init_validate_test.go`: `TestInitRejectsOTLPEndpointThatIsNoHostAndPort` (small), `TestInitAcceptsOrdinaryOTLPEndpoints` (small)
+- `otlp_exporter_config.go`: `validateOTLPEndpoint`, `resolveOTLPEndpoint` (small)
+- `init_validate_test.go`: `TestInitRejectsOTLPEndpointThatIsNoHostAndPort` (small), `TestInitAcceptsOrdinaryOTLPEndpoints` (small)
 
 ### 21. Define the public types in the root package, so pkg.go.dev shows `Options`' fields and every method.
 

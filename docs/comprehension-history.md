@@ -224,3 +224,52 @@ Inherited architect, decided by:
 - Locality: `internal/core/init.go:76` `initWith`: harder: `outputs[:len(outputs)-1]` depends on the order in `logOutputs`
 - Shape: `internal/core/otlp_logs.go:76` `newLogExporter`: harder: the gRPC call passes a path gRPC ignores, and `WithTLSClientConfig(nil)` means no TLS
 - Self-sufficiency: `internal/core/otlp_exporter_config.go:39` `validateOTLPEndpoint`: harder: the code never says the parse step refuses an IPv6 zone, and two checks return the same error text
+
+## 2026-12-04T01:36:50Z, PR #50 at 229339a
+
+| Seat | Navigation | Locality | Shape | Self-sufficiency | Overall |
+|---|---|---|---|---|---|
+| Junior A | 8 | 7 | 7.5 | 7 | 7.5 |
+| Mid A | 8 | 7.5 | 8 | 7.5 | 7.5 |
+| Maintainability senior | 8 | 7 | 7.5 | 7 | 7.5 |
+| Inherited architect | 8 | 7.5 | 8 | 8 | 8 |
+| Mean | 8.00 | 7.25 | 7.75 | 7.38 | 7.63 |
+
+Junior A, hardest first:
+
+- Locality: `internal/core/on_error.go:42` errorReporter.writeError: one counter shared by two entry points with opposite drop rules across goroutines; the comment explains every rule, and it still took the most rereads.
+- Locality: `internal/core/init.go:51` initWith: six order-dependent steps, with noop providers replaced inside `startProviders` and a warning that builds its own handler list.
+- Self-sufficiency: `internal/core/level.go:41` levelGate.passesSeverity: the bridge's level-to-severity offset is taken on trust, since the repo cannot show the mapping.
+- Shape: `internal/core/otlp_exporter_config.go:39` validateOTLPEndpoint: three functions must be open to see why it builds and re-parses the URL, and the comment at `:13` credits `exporterOptions` with certificate handling the SDK does.
+- Self-sufficiency: `internal/core/resource.go:20` buildResource: nothing says how `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME` reach the resource.
+- Shape: `internal/core/handler_builtin.go:37` builtinHandler.Handle: two prefixing paths, unprefixed trace IDs, inlined keyless groups and a stable sort to track at once.
+- Shape: `internal/core/otlp_logs.go:59` newLogExporter: the gRPC no-TLS option is `WithTLSCredentials(insecure.NewCredentials())`, which reads as the opposite.
+
+Mid A, hardest first:
+
+- Locality: `internal/core/on_error.go:42` errorReporter.writeError: that write errors from unrelated goroutines are dropped is a trade-off only the prose shows.
+- Self-sufficiency: `internal/core/otlp_exporter_config.go:39` validateOTLPEndpoint: the host comparison is a round-trip trick, and no comment says the parse step is what refuses an IPv6 zone.
+- Shape, Self-sufficiency: `internal/core/otlp_exporter_config.go:27` exporterOptions: `noTLS` is bound to `WithTLSCredentials(...)` for gRPC, and two claims rest on SDK internals the repo cannot show.
+- Self-sufficiency: `internal/core/level.go:41` levelGate.passesSeverity: the offset arithmetic has to be worked out by hand.
+- Locality: `internal/core/init.go:51` initWith: order matters across six steps, and the resource warning uses a different handler list.
+- Self-sufficiency: `internal/core/resource.go:20` buildResource: the environment merge the README promises happens in the SDK, and nothing here says so.
+- Shape: `internal/core/handler_builtin.go:37` builtinHandler.Handle: four order rules in a dense function.
+
+Maintainability senior, hardest first:
+
+- Locality: `internal/core/on_error.go:26` errorReporter: one counter with an asymmetric drop rule, and a deadlock the code leaves to prose stated in three places.
+- Self-sufficiency: `internal/core/level.go:41` levelGate.passesSeverity: the offset makes sense only with knowledge of the otelslog bridge.
+- Locality: `internal/core/level.go:20` levelGate: the gate is applied twice on the OTLP path, in `multiHandler` and `levelProcessor`, and one record must be followed across three files to trust it.
+- Self-sufficiency: `internal/core/otlp_exporter_config.go:39` validateOTLPEndpoint: the code never says which inputs the host comparison catches, and `strings.Trim` at `:79` seems to let an unbalanced bracket pass.
+- Shape, Self-sufficiency: `internal/core/otlp_exporter_config.go:27` exporterOptions: the gRPC `noTLS` argument reads as turning TLS on, and the certificate claim depends on SDK precedence.
+- Locality: `internal/core/init.go:51` initWith: the body carries no step markers, so each line has to be matched to the numbered comment.
+- Shape: `internal/core/handler_value.go:14` valueForm: `formBare` and `formLiteral` are named after different formats, and differ only in JSON.
+
+Inherited architect, would restructure first:
+
+- Navigation, Locality: `internal/core/init.go:174` logOutputs: the otelslog bridge handler is built here, so the OTLP log path needs `init.go`, `handler_multi.go` and `otlp_logs.go` read together.
+- Navigation, Shape: `internal/core/otlp_exporter_config.go:39` validateOTLPEndpoint: option validation sits in a file named for exporter config, apart from `validate`.
+- Shape: `internal/core/handler_multi.go:31` multiHandler.Handle: `internal/core` is flat, with 17 source files and no package doc that names its four areas and the record's path.
+- Shape: `internal/core/bundle.go:52` Telemetry.OTel: `OTel()` names two different things, here and on `Tracer` (`tracer.go:49`).
+- Self-sufficiency: `internal/core/otlp_exporter_config.go:27` exporterOptions: which `OTEL_*` variables still apply needs the README open beside it.
+- Locality: `internal/core/on_error.go:28` errorReporter.running: a process-wide counter that drops write errors from unrelated goroutines; the next change to the error path lands here.

@@ -71,7 +71,7 @@ func TestMultiHandlerCollectsErrors(t *testing.T) {
 func TestMultiHandlerEnabledIfAny(t *testing.T) {
 	a := &recordingHandler{enabled: false, level: LevelError}
 	b := &recordingHandler{enabled: true, level: LevelDebug}
-	mh := &multiHandler{level: LevelDebug, handlers: []slog.Handler{a, b}}
+	mh := &multiHandler{gate: levelGate(LevelDebug), handlers: []slog.Handler{a, b}}
 	if !mh.Enabled(context.Background(), LevelDebug) {
 		t.Error("expected enabled because B accepts debug")
 	}
@@ -102,7 +102,7 @@ func TestMultiHandlerWithGroupPropagates(t *testing.T) {
 
 func TestMultiHandlerGatesEveryHandlerOnItsLevel(t *testing.T) {
 	a := &recordingHandler{enabled: true, level: LevelDebug}
-	mh := &multiHandler{level: LevelInfo, handlers: []slog.Handler{a}}
+	mh := &multiHandler{gate: levelGate(LevelInfo), handlers: []slog.Handler{a}}
 	if mh.Enabled(context.Background(), LevelVerbose) {
 		t.Error("verbose is enabled below the multiHandler's level of info")
 	}
@@ -117,7 +117,7 @@ func TestMultiHandlerGatesEveryHandlerOnItsLevel(t *testing.T) {
 
 func TestMultiHandlerHandleDropsARecordBelowItsLevel(t *testing.T) {
 	a := &recordingHandler{enabled: true, level: LevelDebug}
-	mh := &multiHandler{level: LevelInfo, handlers: []slog.Handler{a}}
+	mh := &multiHandler{gate: levelGate(LevelInfo), handlers: []slog.Handler{a}}
 	for _, lvl := range []slog.Level{LevelVerbose, LevelInfo} {
 		if err := mh.Handle(context.Background(), slog.NewRecord(fixedTime, lvl, "m", 0)); err != nil {
 			t.Fatalf("Handle: %v", err)

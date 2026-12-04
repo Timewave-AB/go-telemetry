@@ -3,11 +3,8 @@ package core
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
-	"math"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -45,32 +42,14 @@ func renderJSON(b *strings.Builder, r slog.Record, attrs []groupedAttr) {
 }
 
 // writeJSONValue writes numbers and booleans as JSON's own, and every other
-// kind as a string holding what writeValue writes, without its quoting.
+// value as a string.
 func writeJSONValue(b *strings.Builder, v slog.Value) {
-	switch v.Kind() {
-	case slog.KindInt64:
-		b.WriteString(strconv.FormatInt(v.Int64(), 10))
-	case slog.KindUint64:
-		b.WriteString(strconv.FormatUint(v.Uint64(), 10))
-	case slog.KindBool:
-		b.WriteString(strconv.FormatBool(v.Bool()))
-	case slog.KindFloat64:
-		f := v.Float64()
-		text := strconv.FormatFloat(f, 'g', -1, 64)
-		if math.IsNaN(f) || math.IsInf(f, 0) {
-			writeJSONString(b, text) // JSON has no number for these
-			return
-		}
+	text, form := valueText(v)
+	if form == formLiteral {
 		b.WriteString(text)
-	case slog.KindDuration:
-		writeJSONString(b, v.Duration().String())
-	case slog.KindTime:
-		writeJSONString(b, v.Time().UTC().Format(time.RFC3339Nano))
-	case slog.KindString:
-		writeJSONString(b, v.String())
-	default:
-		writeJSONString(b, fmt.Sprint(v.Any()))
+		return
 	}
+	writeJSONString(b, text)
 }
 
 func writeJSONString(b *strings.Builder, s string) {

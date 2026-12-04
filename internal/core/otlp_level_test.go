@@ -97,7 +97,7 @@ func TestOTLPExportShipsEveryLevelAtDebug(t *testing.T) {
 	}
 }
 
-// Pins the bridge's level-to-severity mapping, which severityFor recomputes
+// Pins the bridge's level-to-severity mapping, which levelGate.passesSeverity recomputes
 // rather than imports: a drift there would otherwise widen exports silently.
 func TestOTLPExportShipsExactSeveritiesPerLevel(t *testing.T) {
 	for _, tc := range []struct {
@@ -182,7 +182,7 @@ func TestOTLPExportFiltersDirectProviderEmit(t *testing.T) {
 // The SDK documents an unset severity as indeterminate, which a processor must
 // answer with true rather than dropping the record.
 func TestLevelProcessorTreatsUndefinedSeverityAsIndeterminate(t *testing.T) {
-	p := levelProcessor{Processor: stubProcessor{}, min: logsapi.SeverityError}
+	p := levelProcessor{Processor: stubProcessor{}, gate: levelGate(LevelError)}
 
 	if !p.Enabled(context.Background(), sdklog.EnabledParameters{}) {
 		t.Error("Enabled with an unset severity returned false; unset is indeterminate, not below")

@@ -451,8 +451,9 @@ Never call these inside library code — they belong in `main`.
   `Options`, a `ctx` cancelled before or during `Init`, or a failure in the
   SDK's own setup, such as its experimental self-observability
   (`OTEL_GO_X_OBSERVABILITY=true`): treat it as a startup error and stop.
-  After startup, an exporter fault reaches `OnError` when you set it, or
-  `Flush` or `Shutdown` returns it, depending on where the SDK meets it.
+  After startup, an exporter fault goes to `OnError` when you set it, and
+  otherwise to OpenTelemetry's error handler, which prints it to stderr.
+  `Flush` and `Shutdown` may also return it.
 - `OTLPEndpoint == ""` and no exporter overrides: logs go to `LogHandlers`
   (by default stdout);
   traces/metrics use noop providers. No exporters are created, no

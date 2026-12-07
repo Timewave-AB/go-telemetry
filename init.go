@@ -25,8 +25,9 @@ import (
 // the SDK's own setup, such as its experimental self-observability
 // (OTEL_GO_X_OBSERVABILITY=true): treat it as a startup error and stop.
 //
-// After startup, an exporter fault reaches Options.OnError when it is set, or
-// Flush or Shutdown returns it, depending on where the SDK meets it.
+// After startup, an exporter fault goes to Options.OnError when it is set, and
+// otherwise to OpenTelemetry's error handler, which prints it to stderr. Flush
+// and Shutdown may also return it.
 //
 // Init itself never reads or writes OTel globals unless Options.OnError is set
 // (in which case otel.SetErrorHandler is installed so SDK errors reach the

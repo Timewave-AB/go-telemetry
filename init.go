@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -21,19 +22,14 @@ import (
 )
 
 // Init builds a Telemetry bundle. Init never waits for the collector. An error
-// means invalid Options, a ctx cancelled before or during Init, or a failure in
-// the SDK's own setup, such as its experimental self-observability
-// (OTEL_GO_X_OBSERVABILITY=true): treat it as a startup error and stop.
+// means invalid Options, a failure in the SDK's own setup, such as its
+// experimental self-observability (OTEL_GO_X_OBSERVABILITY=true), or, under
+// TransportHTTP with traces exported, a ctx already cancelled
+// (TestInitWithACancelledCtx): treat it as a startup error and stop.
 //
-// After startup, an exporter fault goes to Options.OnError when it is set, and
-// otherwise to the process's OpenTelemetry error handler, which by default
-// prints it to stderr. Flush and Shutdown may also return it.
-//
-// Init itself never reads or writes OTel globals unless Options.OnError is set
-// (in which case otel.SetErrorHandler is installed so SDK errors reach the
-// caller). The SDK has one such handler per process, so the last Init that sets
-// OnError gets every bundle's SDK errors. With OTEL_GO_X_OBSERVABILITY=true the
-// SDK also reads the global meter provider.
+// Errors after startup go to Options.OnError. Init sets an OTel global only
+// when OnError is set, as the README's "OnError" section says. With
+// OTEL_GO_X_OBSERVABILITY=true the SDK also reads the global meter provider.
 //
 // Call (*Telemetry).Shutdown to flush exporters; it is idempotent and
 // respects the caller's ctx for its timeout budget.
@@ -46,20 +42,19 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 //
 // The order of its steps:
 //
-//  1. validate, before anything is started, so a bad option leaves nothing to
-//     shut down.
+//  1. resolve, before anything is started, so a bad option leaves nothing to
+//     shut down. It also decides once which signals are exported, so the
+//     logger provider and the log outputs can't disagree.
 //  2. The resource, which every provider needs. A failed detector doesn't stop
-//     Init: step 6 warns of it.
-//  3. signalsOn, the one decision of which signals are exported. Steps 4 and 5
-//     both read it, so the logger provider and the log outputs can't disagree.
-//  4. The providers, before the error handler: where one fails to start, Init
+//     Init: step 5 warns of it.
+//  3. The providers, before the error handler: where one fails to start, Init
 //     returns the error, and has not replaced the process's error handler for
 //     a bundle that doesn't exist.
-//  5. The error handler, then the logger and tracer, which need the providers
+//  4. The error handler, then the logger and tracer, which need the providers
 //     and the reporter.
-//  6. The resource warning, last, since it is logged through the outputs.
+//  5. The resource warning, last, since it is logged through the outputs.
 func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...resource.Option) (*Telemetry, error) {
-	gate, err := validate(opts)
+	s, err := resolve(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -76,8 +71,7 @@ func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...
 		),
 		tracerProvider: tracenoop.NewTracerProvider(),
 	}
-	on := signalsOn(opts)
-	if err := tel.startProviders(ctx, opts, res, gate, on); err != nil {
+	if err := tel.startProviders(ctx, s, res); err != nil {
 		_ = tel.started.shutdown(ctx)
 		return nil, err
 	}
@@ -86,52 +80,65 @@ func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...
 	var reporter *errorReporter
 	if opts.OnError != nil {
 		reporter = &errorReporter{onError: opts.OnError}
-		otel.SetErrorHandler(otel.ErrorHandlerFunc(reporter.sdkError))
+		otel.SetErrorHandler(otel.ErrorHandlerFunc(opts.OnError))
 	}
-	local, all := logOutputs(opts, stdout, tel.loggerProvider, on.logs)
-	tel.Logger = newLogger(slog.New(&multiHandler{gate: gate, handlers: all, reporter: reporter}))
+	local, all := logOutputs(opts, stdout, tel.loggerProvider, s.on.logs)
+	tel.Logger = newLogger(slog.New(&multiHandler{gate: s.gate, handlers: all, reporter: reporter}))
 	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
 
 	// OnError may use the bundle, which the caller doesn't hold yet, so this
 	// record must not call it: it gets no reporter, and goes to the local
 	// outputs only, since a failed OTLP export would reach OnError.
 	if resErr != nil {
-		unreported := slog.New(&multiHandler{gate: gate, handlers: local})
+		unreported := slog.New(&multiHandler{gate: s.gate, handlers: local})
 		unreported.WarnContext(ctx, "telemetry: resource attributes missing", "error", resErr)
 	}
 	return tel, nil
 }
 
-// validate rejects invalid options, and returns the gate that Options.Level names.
-func validate(opts Options) (levelGate, error) {
+// settings is Options after resolve has checked them, with what Init derives
+// from them.
+type settings struct {
+	Options
+	gate      levelGate
+	on        signals
+	collector *url.URL // nil when OTLPEndpoint is empty
+}
+
+// resolve rejects invalid options, and derives the settings Init builds from.
+func resolve(opts Options) (settings, error) {
 	if opts.ServiceName == "" {
-		return 0, errors.New("telemetry: ServiceName is required")
+		return settings{}, errors.New("telemetry: ServiceName is required")
 	}
 	if opts.Transport != TransportGRPC && opts.Transport != TransportHTTP {
-		return 0, fmt.Errorf("telemetry: unknown Transport value %d", opts.Transport)
+		return settings{}, fmt.Errorf("telemetry: unknown Transport value %d", opts.Transport)
 	}
 	for i, h := range opts.LogHandlers {
 		if h == nil {
-			return 0, fmt.Errorf("telemetry: LogHandlers[%d] is nil", i)
+			return settings{}, fmt.Errorf("telemetry: LogHandlers[%d] is nil", i)
 		}
 	}
 	// Written as a negation so NaN, which fails every comparison, is rejected too.
 	if !(opts.TraceSampleRatio >= 0 && opts.TraceSampleRatio <= 1) {
-		return 0, fmt.Errorf("telemetry: TraceSampleRatio %v is outside 0 to 1", opts.TraceSampleRatio)
+		return settings{}, fmt.Errorf("telemetry: TraceSampleRatio %v is outside 0 to 1", opts.TraceSampleRatio)
 	}
 	if opts.MetricExportInterval < 0 {
-		return 0, fmt.Errorf("telemetry: MetricExportInterval %v is negative; use zero for the SDK's default", opts.MetricExportInterval)
+		return settings{}, fmt.Errorf("telemetry: MetricExportInterval %v is negative; use zero for the SDK's default", opts.MetricExportInterval)
 	}
 	for i, s := range opts.OTLPSignals {
 		if s < SignalLogs || s > SignalMetrics {
-			return 0, fmt.Errorf("telemetry: OTLPSignals[%d] is not one of SignalLogs, SignalTraces or SignalMetrics", i)
+			return settings{}, fmt.Errorf("telemetry: OTLPSignals[%d] is not one of SignalLogs, SignalTraces or SignalMetrics", i)
 		}
 	}
-	if err := validateOTLPEndpoint(opts); err != nil {
-		return 0, err
+	collector, err := collectorURL(opts)
+	if err != nil {
+		return settings{}, err
 	}
 	level, err := ParseLevel(opts.Level)
-	return levelGate(level), err
+	if err != nil {
+		return settings{}, err
+	}
+	return settings{Options: opts, gate: levelGate(level), on: signalsOn(opts), collector: collector}, nil
 }
 
 // signals says which of the three signals are exported.
@@ -154,25 +161,25 @@ func signalsOn(opts Options) signals {
 
 // startProviders replaces the noop provider of each signal that is on with
 // an SDK one. On an error, the caller shuts down those already in t.started.
-func (t *Telemetry) startProviders(ctx context.Context, opts Options, res *resource.Resource, gate levelGate, on signals) error {
-	if on.logs {
-		lp, err := newLoggerProvider(ctx, opts, res, gate)
+func (t *Telemetry) startProviders(ctx context.Context, s settings, res *resource.Resource) error {
+	if s.on.logs {
+		lp, err := newLoggerProvider(ctx, s, res)
 		if err != nil {
 			return fmt.Errorf("telemetry: logs: %w", err)
 		}
 		t.loggerProvider = lp
 		t.started.add(lp)
 	}
-	if on.traces {
-		tp, err := newTracerProvider(ctx, opts, res)
+	if s.on.traces {
+		tp, err := newTracerProvider(ctx, s, res)
 		if err != nil {
 			return fmt.Errorf("telemetry: traces: %w", err)
 		}
 		t.tracerProvider = tp
 		t.started.add(tp)
 	}
-	if on.metrics {
-		mp, err := newMeterProvider(ctx, opts, res)
+	if s.on.metrics {
+		mp, err := newMeterProvider(ctx, s, res)
 		if err != nil {
 			return fmt.Errorf("telemetry: metrics: %w", err)
 		}

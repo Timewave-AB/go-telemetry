@@ -10,8 +10,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource, gate levelGate) (*sdklog.LoggerProvider, error) {
-	exp, err := newLogExporter(ctx, opts)
+func newLoggerProvider(ctx context.Context, s settings, res *resource.Resource) (*sdklog.LoggerProvider, error) {
+	exp, err := newLogExporter(ctx, s)
 	if err != nil {
 		return nil, err
 	}
@@ -21,7 +21,7 @@ func newLoggerProvider(ctx context.Context, opts Options, res *resource.Resource
 			// queues the record and drops the oldest when the queue is full.
 			// TestSilentCollectorNeverBlocksTheProgram fails if a log call waits.
 			Processor: sdklog.NewBatchProcessor(exp),
-			gate:      gate,
+			gate:      s.gate,
 		}),
 		sdklog.WithResource(res),
 	), nil
@@ -49,12 +49,12 @@ func (p levelProcessor) OnEmit(ctx context.Context, record *sdklog.Record) error
 	return p.Processor.OnEmit(ctx, record)
 }
 
-func newLogExporter(ctx context.Context, opts Options) (sdklog.Exporter, error) {
-	if opts.LogExporter != nil {
-		return opts.LogExporter, nil
+func newLogExporter(ctx context.Context, s settings) (sdklog.Exporter, error) {
+	if s.LogExporter != nil {
+		return s.LogExporter, nil
 	}
-	if opts.Transport == TransportHTTP {
-		return otlploghttp.New(ctx, exporterOptions(opts, "/v1/logs", otlploghttp.WithEndpointURL, otlploghttp.WithTLSClientConfig(nil))...)
+	if s.Transport == TransportHTTP {
+		return otlploghttp.New(ctx, exporterOptions(s, "/v1/logs", otlploghttp.WithEndpointURL, otlploghttp.WithTLSClientConfig(nil))...)
 	}
-	return otlploggrpc.New(ctx, exporterOptions(opts, "/v1/logs", otlploggrpc.WithEndpointURL, otlploggrpc.WithTLSCredentials(insecure.NewCredentials()))...)
+	return otlploggrpc.New(ctx, exporterOptions(s, "/v1/logs", otlploggrpc.WithEndpointURL, otlploggrpc.WithTLSCredentials(insecure.NewCredentials()))...)
 }

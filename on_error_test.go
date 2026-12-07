@@ -63,7 +63,7 @@ func TestOnErrorMayLogThroughItsOwnBundle(t *testing.T) {
 	}
 }
 
-func TestSDKErrorReachesOnErrorOnceWhenOnErrorLogs(t *testing.T) {
+func TestSDKErrorAndTheWriteErrorOfOnErrorsLogCallEachReachOnError(t *testing.T) {
 	var tel *Telemetry
 	var got []error
 	opts := baseOpts()
@@ -81,16 +81,53 @@ func TestSDKErrorReachesOnErrorOnceWhenOnErrorLogs(t *testing.T) {
 
 	sdkErr := errors.New("export failed")
 	otelHandle(sdkErr)
-	otelHandle(sdkErr)
 
-	if len(got) != 2 || got[0] != sdkErr || got[1] != sdkErr {
-		t.Fatalf("OnError got %v, want the SDK error once per otel.Handle call", got)
+	if len(got) != 2 || got[0] != sdkErr || got[1] == sdkErr {
+		t.Fatalf("OnError got %v, want the SDK error, then the write error of the log call OnError made", got)
 	}
 
 	tel.Logger.Info("lost line")
 
 	if len(got) != 3 {
-		t.Errorf("OnError got %d errors, want a third: the write error of a log call made after the SDK errors", len(got))
+		t.Errorf("OnError got %d errors, want a third: the write error of a log call made after the SDK error", len(got))
+	}
+}
+
+func TestWriteErrorReachesOnErrorWhileOnErrorHandlesAnSDKError(t *testing.T) {
+	inSDKError, release := make(chan struct{}), make(chan struct{})
+	sdkErr := errors.New("export failed")
+	var mu sync.Mutex
+	var writeErrs int
+	opts := baseOpts()
+	opts.LogHandlers = failingLogs()
+	opts.OnError = func(err error) {
+		if err == sdkErr {
+			close(inSDKError)
+			<-release
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		writeErrs++
+	}
+	defer restoreDefaultOtelErrorHandler()
+	tel, err := Init(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer func() { _ = tel.Shutdown(context.Background()) }()
+
+	done := make(chan struct{})
+	go func() { otelHandle(sdkErr); close(done) }()
+	<-inSDKError
+	tel.Logger.Info("lost line")
+	close(release)
+	<-done
+
+	mu.Lock()
+	defer mu.Unlock()
+	if writeErrs != 1 {
+		t.Errorf("OnError got %d write errors, want 1: an SDK error's OnError call doesn't hold other write errors back", writeErrs)
 	}
 }
 

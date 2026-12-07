@@ -40,9 +40,10 @@ func TestHeadersVariableAuthenticatesEverySignal(t *testing.T) {
 	}
 }
 
-func TestResourceAttributesVariableAddsToTheResourceAndOptionsWin(t *testing.T) {
+func TestResourceVariablesAddToTheResourceAndOptionsWin(t *testing.T) {
 	recv, addr := startHTTPReceiver(t)
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=staging,service.name=from-env")
+	t.Setenv("OTEL_SERVICE_NAME", "from-service-env")
 
 	emitEverySignal(t, Options{
 		ServiceName:  "env-svc",

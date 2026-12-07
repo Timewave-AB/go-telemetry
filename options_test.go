@@ -59,8 +59,13 @@ func TestExporterEndpoint(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := exporterEndpoint(c.opts, c.path); got != c.want {
-				t.Errorf("exporterEndpoint = %q, want %q", got, c.want)
+			collector, err := collectorURL(c.opts)
+			if err != nil {
+				t.Fatalf("collectorURL: %v", err)
+			}
+			s := settings{Options: c.opts, collector: collector}
+			if got := exporterOptions(s, c.path, func(url string) string { return url }, "no TLS")[0]; got != c.want {
+				t.Errorf("exporter endpoint = %q, want %q", got, c.want)
 			}
 		})
 	}

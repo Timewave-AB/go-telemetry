@@ -35,10 +35,20 @@ type groupedAttr struct {
 func (h *builtinHandler) Enabled(context.Context, slog.Level) bool { return true }
 
 func (h *builtinHandler) Handle(ctx context.Context, r slog.Record) error {
+	line := h.line(trace.SpanContextFromContext(ctx), r)
+	h.mu.Lock() // held across the write: a stalled writer stalls every goroutine logging to it
+	defer h.mu.Unlock()
+	_, err := io.WriteString(h.writer, line)
+	return err
+}
+
+// line renders r as one line, with its attributes sorted by key and the span
+// IDs of sc among them when sc is valid.
+func (h *builtinHandler) line(sc trace.SpanContext, r slog.Record) string {
 	// The IDs take no group prefix: they name the record's span, not a value
 	// the caller grouped.
 	var ids []groupedAttr
-	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+	if sc.IsValid() {
 		ids = []groupedAttr{
 			{key: "span_id", value: slog.StringValue(sc.SpanID().String())},
 			{key: "trace_id", value: slog.StringValue(sc.TraceID().String())},
@@ -56,11 +66,7 @@ func (h *builtinHandler) Handle(ctx context.Context, r slog.Record) error {
 	var b strings.Builder
 	h.render(&b, r, collected)
 	b.WriteByte('\n')
-
-	h.mu.Lock() // held across the write: a stalled writer stalls every goroutine logging to it
-	defer h.mu.Unlock()
-	_, err := io.WriteString(h.writer, b.String())
-	return err
+	return b.String()
 }
 
 func (h *builtinHandler) WithAttrs(attrs []slog.Attr) slog.Handler {

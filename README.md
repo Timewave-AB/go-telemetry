@@ -33,6 +33,22 @@ describes, on the fixed built-in log formats, and on semver: a change
 that breaks a caller ships only in a major release, or in a minor one
 before 1.0.0.
 
+## Glossary
+
+- **bundle**: the `*Telemetry` that `Init` returns, with its `Logger`,
+  `Tracer` and `Meter`.
+- **signal**: logs, traces or metrics, named by a `Signal` constant.
+- **collector**: the OTLP receiver at `OTLPEndpoint`.
+- **OTLP export**: sending a signal to the collector, or to an exporter
+  override.
+- **exporter override**: `LogExporter`, `TraceExporter` or `MetricExporter`,
+  which replaces a signal's OTLP exporter.
+- **log output**: a place every log call writes to: each handler in
+  `LogHandlers`, and the OTLP export of logs when it is on.
+- **handler**: a `slog.Handler` in `LogHandlers`, one log output.
+- **built-in format**: plain text or JSON, from `NewTextHandler` or
+  `NewJSONHandler`.
+
 ## Install
 
 ```sh
@@ -194,7 +210,7 @@ jobs.Add(ctx, 1)
 | `LogHandlers`          | no       | plain text on stdout | Where log lines go, and in which format. See [Log outputs](#log-outputs). |
 | `TraceExporter`        | no       | OTLP              | Override the trace exporter.                          |
 | `MetricExporter`       | no       | OTLP              | Override the metric exporter.                         |
-| `OnError`              | no       | nil               | Receives async SDK errors (exporter failures, dropped batches) and the write errors of each log output, `LogHandlers` included. Must be safe for concurrent calls. When nil, a write error is dropped, and an SDK error goes to OpenTelemetry's own error handler, which by default prints it to stderr through Go's `log` package. |
+| `OnError`              | no       | nil               | Receives the errors that happen after `Init` returns. See [OnError](#onerror). |
 
 - `OTLPEndpoint` is `host[:port]` without a scheme or a path: `Init` returns
   an error for a URL such as `http://collector:4318`, and for
@@ -220,12 +236,36 @@ jobs.Add(ctx, 1)
   the error once to `LogHandlers`, or to stdout without them, at `warn`, so
   `Level: "error"` drops it. That one record isn't exported over OTLP, and a
   failed write of it doesn't call `OnError`.
-- `OnError` may log through the same bundle: while any `OnError` call
-  runs, the write errors of other log calls are dropped. SDK errors never
-  are, so `OnError` must not end a span of a provider you built with a
-  simple span processor (`sdktrace.WithSyncer`): when its export fails,
-  `OnError` runs on the goroutine that ended the span, while the processor
-  holds its export lock, so ending another span of it there deadlocks.
+
+### OnError
+
+`OnError` receives the errors that happen after `Init` returns:
+
+- an error of the OpenTelemetry SDK, such as a failed export or a dropped
+  batch;
+- a failed write of a log output.
+
+Without `OnError`, a write error is dropped. An SDK error then goes to
+OpenTelemetry's own error handler, which by default prints it to stderr
+through Go's `log` package. `Flush` and `Shutdown` may also return an export
+error.
+
+- `OnError` must be safe for concurrent calls. A write error calls it on the
+  goroutine that logged, before the log call returns. An SDK error calls it
+  on the goroutine that raised it, usually the SDK's own.
+- Setting `OnError` makes `Init` install it with `otel.SetErrorHandler`, the
+  one OpenTelemetry global `Init` ever sets. OpenTelemetry has one error
+  handler per process, so when several `Init` calls set `OnError`, the last
+  one receives the SDK errors of them all.
+- `OnError` may log through the same bundle. While it handles a write error,
+  the write errors of other log calls, on any goroutine, are dropped, so a
+  failing output can't call it without end. While it handles an SDK error,
+  nothing is dropped: a failed write of its own log call reaches `OnError`
+  once more.
+- `OnError` must not end a span of a provider you built with a simple span
+  processor (`sdktrace.WithSyncer`). When that export fails, `OnError` runs
+  on the goroutine that ended the span, while the processor holds its export
+  lock, so ending another span of it there deadlocks.
 
 ### Environment variables
 
@@ -289,8 +329,8 @@ tel, err := telemetry.Init(ctx, telemetry.Options{
   lists `SignalLogs`.
 - A record below `Level` reaches no handler. At or above `Level`, a handler's
   own `Enabled` still decides.
-- One handler failing doesn't stop the others. Its error reaches `OnError`
-  where that is set, and is dropped while another `OnError` call runs.
+- One handler failing doesn't stop the others. Its error reaches
+  [`OnError`](#onerror).
 - Your own handler receives the `ctx` of the log call. Read the span from it
   with `trace.SpanContextFromContext` to write trace IDs.
 - `slog.NewJSONHandler` and `slog.NewTextHandler` work as handlers of your
@@ -387,6 +427,10 @@ Five levels in slog's "higher value = more important" ordering:
 `Level` takes a name, in any letter case; `warning` also works. Empty means
 `info`. `Init` returns an error for any other value.
 
+`Level` also applies to records sent straight through
+`tel.OTel().LoggerProvider`, such as a third-party log bridge's: the OTLP
+export drops those below it too.
+
 `telemetry.ParseLevel(name) (slog.Level, error)` applies the same rules to any
 name. A program that reads its level from an environment variable can call it
 at startup and stop with an error that names that variable.
@@ -417,11 +461,9 @@ client := &http.Client{
 Most callers never need `tel.OTel()` — the day-to-day handles
 (`Logger`, `Tracer`, `Meter`) cover normal use.
 
-The one exception to "no globals": if `Options.OnError` is set, `Init`
-installs `otel.SetErrorHandler` so async SDK errors reach you. Opt-in
-only — leaving `OnError` nil keeps all globals untouched. OpenTelemetry
-has one error handler per process, so when several `Init` calls set
-`OnError`, the last one receives the SDK errors of them all.
+The one exception to "no globals": setting `Options.OnError` installs it as
+OpenTelemetry's error handler, as [OnError](#onerror) says. Leaving `OnError`
+nil keeps all globals untouched.
 
 ### Last-resort global registration
 
@@ -448,12 +490,12 @@ Never call these inside library code — they belong in `main`.
 
 - `Init` never waits for the collector, so a collector that is silent, down
   or refusing data doesn't make `Init` fail. An `Init` error means invalid
-  `Options`, a `ctx` cancelled before or during `Init`, or a failure in the
-  SDK's own setup, such as its experimental self-observability
-  (`OTEL_GO_X_OBSERVABILITY=true`): treat it as a startup error and stop.
-  After startup, an exporter fault goes to `OnError` when you set it, and
-  otherwise to the process's OpenTelemetry error handler, which by default
-  prints it to stderr. `Flush` and `Shutdown` may also return it.
+  `Options`, a failure in the SDK's own setup, such as its experimental
+  self-observability (`OTEL_GO_X_OBSERVABILITY=true`), or, under
+  `TransportHTTP` with traces exported, a `ctx` already cancelled: treat it
+  as a startup error and stop. Under gRPC, and for logs and metrics, `Init`
+  ignores a cancelled `ctx`. After startup, errors go where
+  [OnError](#onerror) says.
 - `OTLPEndpoint == ""` and no exporter overrides: logs go to `LogHandlers`
   (by default stdout);
   traces/metrics use noop providers. No exporters are created, no

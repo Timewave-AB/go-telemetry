@@ -10,8 +10,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-func newTracerProvider(ctx context.Context, opts Options, res *resource.Resource) (*sdktrace.TracerProvider, error) {
-	exp, err := newTraceExporter(ctx, opts)
+func newTracerProvider(ctx context.Context, s settings, res *resource.Resource) (*sdktrace.TracerProvider, error) {
+	exp, err := newTraceExporter(ctx, s)
 	if err != nil {
 		return nil, err
 	}
@@ -20,18 +20,18 @@ func newTracerProvider(ctx context.Context, opts Options, res *resource.Resource
 		// the span and drops it when the queue is full.
 		sdktrace.WithBatcher(exp),
 		sdktrace.WithResource(res),
-		sdktrace.WithSampler(sampler(opts.TraceSampleRatio)),
+		sdktrace.WithSampler(sampler(s.TraceSampleRatio)),
 	), nil
 }
 
-func newTraceExporter(ctx context.Context, opts Options) (sdktrace.SpanExporter, error) {
-	if opts.TraceExporter != nil {
-		return opts.TraceExporter, nil
+func newTraceExporter(ctx context.Context, s settings) (sdktrace.SpanExporter, error) {
+	if s.TraceExporter != nil {
+		return s.TraceExporter, nil
 	}
-	if opts.Transport == TransportHTTP {
-		return otlptracehttp.New(ctx, exporterOptions(opts, "/v1/traces", otlptracehttp.WithEndpointURL, otlptracehttp.WithTLSClientConfig(nil))...)
+	if s.Transport == TransportHTTP {
+		return otlptracehttp.New(ctx, exporterOptions(s, "/v1/traces", otlptracehttp.WithEndpointURL, otlptracehttp.WithTLSClientConfig(nil))...)
 	}
-	return otlptracegrpc.New(ctx, exporterOptions(opts, "/v1/traces", otlptracegrpc.WithEndpointURL, otlptracegrpc.WithTLSCredentials(insecure.NewCredentials()))...)
+	return otlptracegrpc.New(ctx, exporterOptions(s, "/v1/traces", otlptracegrpc.WithEndpointURL, otlptracegrpc.WithTLSCredentials(insecure.NewCredentials()))...)
 }
 
 // sampler expects a ratio from 0 to 1.

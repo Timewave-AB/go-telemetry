@@ -378,6 +378,10 @@ Five levels in slog's "higher value = more important" ordering:
 `Level` takes a name, in any letter case; `warning` also works. Empty means
 `info`. `Init` returns an error for any other value.
 
+`telemetry.ParseLevel(name) (slog.Level, error)` applies the same rules, so a
+program can check a level it reads, such as `LOG_LEVEL`, at startup and stop
+with a message naming its own variable.
+
 The constants are `slog.Level` values, for code that takes one: a handler of
 your own, or `tel.Logger.Slog().Log(ctx, telemetry.LevelVerbose, "msg")`.
 

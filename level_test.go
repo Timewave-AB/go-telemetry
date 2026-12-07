@@ -28,7 +28,7 @@ func TestLevelValuesMatchTheReadme(t *testing.T) {
 	}
 }
 
-func TestParseLogLevel(t *testing.T) {
+func TestParseLevel(t *testing.T) {
 	cases := []struct {
 		in   string
 		want slog.Level
@@ -47,9 +47,9 @@ func TestParseLogLevel(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run("name "+strconv.Quote(c.in), func(t *testing.T) {
-			got, err := parseLogLevel(c.in)
+			got, err := ParseLevel(c.in)
 			if err != nil {
-				t.Errorf("parseLogLevel: %v", err)
+				t.Errorf("ParseLevel: %v", err)
 			}
 			if got != c.want {
 				t.Errorf("level = %d, want %d", got, c.want)
@@ -58,11 +58,11 @@ func TestParseLogLevel(t *testing.T) {
 	}
 }
 
-func TestParseLogLevelRejectsUnknownNames(t *testing.T) {
+func TestParseLevelRejectsUnknownNames(t *testing.T) {
 	for _, in := range []string{"bogus", "   "} {
 		t.Run("name "+strconv.Quote(in), func(t *testing.T) {
-			if _, err := parseLogLevel(in); err == nil {
-				t.Error("parseLogLevel returned no error")
+			if _, err := ParseLevel(in); err == nil {
+				t.Error("ParseLevel returned no error")
 			}
 		})
 	}

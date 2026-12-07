@@ -539,9 +539,9 @@ Everything runs in Docker — no local Go toolchain needed.
 This builds a `golang:1.27-alpine` image, mounts the working tree into
 it, and fails, naming each file, if `gofmt -l .` lists one. Otherwise it
 runs `go vet ./...`, `staticcheck ./...` and `go test -race ./...`.
-staticcheck fails the run on a use of a deprecated API, so an upgrade
-doesn't break the build later. The module cache and build cache live in a
-named volume (`go-cache`), so subsequent runs are fast.
+A use of a deprecated API fails the run with staticcheck's SA1019, so the
+API is replaced before an upgrade removes it. The module cache and build
+cache live in a named volume (`go-cache`), so subsequent runs are fast.
 
 The image also holds [Gremlins](https://gremlins.dev) and `git`,
 which the maintainers use to mutation-test a branch's changed lines.

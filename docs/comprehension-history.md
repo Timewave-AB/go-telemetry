@@ -434,3 +434,36 @@ Inherited architect, would restructure first:
 - Locality: `level.go:41` levelGate.passesSeverity: the level gate is applied in two places, with a hard-coded bridge offset
 - Navigation: `otlp_exporter_config.go:17` exporterEndpoint: the file name points to a config, and it holds endpoint code
 - Shape: `handler_multi.go:13` multiHandler: three jobs under a one-job name
+
+## 2026-12-07T20:27:31Z, PR #60 at 4c83ed2, against 14be92b
+
+Ruling: better
+
+| Seat | Navigation | Locality | Shape | Self-sufficiency | Overall |
+|---|---|---|---|---|---|
+| Mid A | better | better | better | worse | better |
+| Inherited architect | better | better | same | worse | better |
+
+Mid A, decided by:
+
+- Locality, Shape: `init.go:115` `settings`: Options is read once into settings, so no provider reads the raw endpoint, OTLPInsecure or Level
+- Locality: `init.go:226` `startProviders`: returns a value and shuts down its own half-started providers
+- Navigation, Locality: `otlp_endpoint.go:20` `collectorURL`: one function checks the endpoint and returns the URL the exporters use
+- Self-sufficiency: `options.go:80` `OnError`: the godoc defers re-entrancy rules to the README
+- Self-sufficiency: `init.go:36` `Init`: errors after startup go where the README says, and the wrapping is broken
+- Self-sufficiency: `doc.go:4` `package telemetry`: the reason for one root package is no longer in code
+- Locality, Shape: `on_error.go:12` `errorReporter`: one guarded entry point instead of two sharing a counter
+- Locality: `logger.go:73` `emit`: call depth is a contract across two files, stated only at emit
+
+Inherited architect, decided by:
+
+- Overall, Locality: `init.go:115` `settings`: each value is read once and every provider builds from it
+- Locality: `init.go:226` `startProviders`: cleans up its own half-started set, at the cost of near-identical provider-holder names
+- Locality, Navigation: `on_error.go:12` `errorReporter`: one entry point, so the unit to read for a looping OnError is obvious
+- Navigation: `README.md:224` `OnError`: the whole contract under one heading
+- Self-sufficiency: `init.go:84` `initWith`: nothing in the code says why the SDK path needs no recursion guard
+- Self-sufficiency: `options.go:80` `Options.OnError`: the field doc defers to the README for the goroutine and drop rules
+- Self-sufficiency: `doc.go:1` `package telemetry`: the reason for one root package is only a title in AGENTS.md
+- Locality: `logger.go:73` `emit`: runtime.Callers(3) makes call depth a contract across logger.go and tracer.go
+- Locality: `otlp_endpoint.go:64` `exporterOptions`: a nil invariant spans three files
+- Locality: `handler_builtin.go:47` `line`: rendering is apart from the locked write

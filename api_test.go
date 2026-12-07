@@ -21,6 +21,22 @@ func TestPublicAPISurface(t *testing.T) {
 		t.Fatalf("TransportGRPC.String() = %q, want grpc", got)
 	}
 
+	// Signal constants are distinct, and OTLPSignals takes them as a list.
+	signalNames := map[telemetry.Signal]string{
+		telemetry.SignalLogs:    "logs",
+		telemetry.SignalTraces:  "traces",
+		telemetry.SignalMetrics: "metrics",
+	}
+	if len(signalNames) != 3 {
+		t.Fatal("SignalLogs, SignalTraces and SignalMetrics must differ")
+	}
+	for s, want := range signalNames {
+		if got := s.String(); got != want {
+			t.Fatalf("Signal(%d).String() = %q, want %q", int(s), got, want)
+		}
+	}
+	_ = telemetry.Options{OTLPSignals: []telemetry.Signal{telemetry.SignalLogs}}
+
 	// Init returns a usable bundle when OTLP is disabled.
 	tel, err := telemetry.Init(context.Background(), telemetry.Options{
 		ServiceName:      "api-surface-test",
@@ -100,6 +116,7 @@ func TestPublicTypesAreDefinedInThisPackage(t *testing.T) {
 		telemetry.Logger{},
 		telemetry.OTelHandles{},
 		telemetry.Options{},
+		telemetry.Signal(0),
 		telemetry.SpanLogger{},
 		telemetry.Telemetry{},
 		telemetry.Tracer{},

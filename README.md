@@ -433,6 +433,11 @@ Never call these inside library code — they belong in `main`.
 
 ## Behavioural contract
 
+- `Init` never contacts the collector, so a collector that is silent, down
+  or refusing data doesn't make it fail. It returns an error only for
+  invalid `Options`, before it starts anything. Treat that error as a
+  configuration error and stop at startup. Faults after startup go to
+  `OnError`.
 - `OTLPEndpoint == ""` and no exporter overrides: logs go to `LogHandlers`
   (by default stdout);
   traces/metrics use noop providers. No exporters are created, no

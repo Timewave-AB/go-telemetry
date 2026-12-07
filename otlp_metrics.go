@@ -10,14 +10,14 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-func newMeterProvider(ctx context.Context, opts Options, res *resource.Resource) (*sdkmetric.MeterProvider, error) {
-	exp, err := newMetricExporter(ctx, opts)
+func newMeterProvider(ctx context.Context, s settings, res *resource.Resource) (*sdkmetric.MeterProvider, error) {
+	exp, err := newMetricExporter(ctx, s)
 	if err != nil {
 		return nil, err
 	}
 	readerOpts := []sdkmetric.PeriodicReaderOption{}
-	if opts.MetricExportInterval > 0 {
-		readerOpts = append(readerOpts, sdkmetric.WithInterval(opts.MetricExportInterval))
+	if s.MetricExportInterval > 0 {
+		readerOpts = append(readerOpts, sdkmetric.WithInterval(s.MetricExportInterval))
 	}
 	return sdkmetric.NewMeterProvider(
 		// Recording a measurement never waits for the collector: the
@@ -27,12 +27,12 @@ func newMeterProvider(ctx context.Context, opts Options, res *resource.Resource)
 	), nil
 }
 
-func newMetricExporter(ctx context.Context, opts Options) (sdkmetric.Exporter, error) {
-	if opts.MetricExporter != nil {
-		return opts.MetricExporter, nil
+func newMetricExporter(ctx context.Context, s settings) (sdkmetric.Exporter, error) {
+	if s.MetricExporter != nil {
+		return s.MetricExporter, nil
 	}
-	if opts.Transport == TransportHTTP {
-		return otlpmetrichttp.New(ctx, exporterOptions(opts, "/v1/metrics", otlpmetrichttp.WithEndpointURL, otlpmetrichttp.WithTLSClientConfig(nil))...)
+	if s.Transport == TransportHTTP {
+		return otlpmetrichttp.New(ctx, exporterOptions(s, "/v1/metrics", otlpmetrichttp.WithEndpointURL, otlpmetrichttp.WithTLSClientConfig(nil))...)
 	}
-	return otlpmetricgrpc.New(ctx, exporterOptions(opts, "/v1/metrics", otlpmetricgrpc.WithEndpointURL, otlpmetricgrpc.WithTLSCredentials(insecure.NewCredentials()))...)
+	return otlpmetricgrpc.New(ctx, exporterOptions(s, "/v1/metrics", otlpmetricgrpc.WithEndpointURL, otlpmetricgrpc.WithTLSCredentials(insecure.NewCredentials()))...)
 }

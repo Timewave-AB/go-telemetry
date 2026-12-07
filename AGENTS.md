@@ -22,7 +22,10 @@ None yet.
 
 ## Decisions
 
-None yet.
+- Install Options.OnError itself as the OTel error handler, and guard only write errors against recursion
+- Keep levelProcessor, so Level also gates records sent straight through OTel().LoggerProvider
+- Spell Options.OTLPSignals as a list of Signal
+- Keep every Go file in the one root package
 
 ## Scoring run
 

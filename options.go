@@ -31,11 +31,7 @@ func (t Transport) String() string {
 	}
 }
 
-// Options.OTLPSignals is a list, not a bit set or one boolean per signal. Three
-// readers from the README's audience wrote and read all three spellings. Two
-// ranked the list first, for needing no operator, and one the bit set first,
-// for the idiom of log.Lshortfile | log.LstdFlags. All three ranked the booleans
-// last, for their double negatives.
+// docs/decisions.md: "Spell Options.OTLPSignals as a list of Signal".
 
 // Signal names one of the three OpenTelemetry signals, for Options.OTLPSignals.
 // The zero value is not a signal, so Init refuses it.
@@ -83,27 +79,8 @@ type Options struct {
 	// a negative value.
 	MetricExportInterval time.Duration
 
-	// OnError, if set, receives async errors from the OTel SDK (exporter
-	// failures, dropped batches) and the write errors of each log output,
-	// LogHandlers included. When nil, a write error is dropped, and an SDK
-	// error goes to OpenTelemetry's own error handler, which by default prints
-	// it to stderr through Go's log package.
-	//
-	// Setting OnError causes Init to install otel.SetErrorHandler — the
-	// only OTel global Init ever touches, and only on opt-in. The SDK has
-	// one such handler per process, so the last Init that sets OnError
-	// receives the SDK errors of every bundle.
-	//
-	// OnError must be safe for concurrent calls: a write error calls it on
-	// the goroutine that logged, before the log call returns, and an SDK
-	// error calls it on the goroutine that raised it, usually the SDK's own.
-	//
-	// OnError may log through the same bundle: while any OnError call runs,
-	// the write errors of other log calls are dropped. SDK errors never are,
-	// so OnError must not end a span of a provider you built with a simple
-	// span processor (sdktrace.WithSyncer): when its export fails, OnError
-	// runs on the goroutine that ended the span, while the processor holds
-	// its export lock, so ending another span of it there deadlocks.
+	// OnError, if set, receives SDK errors and log write errors, and Init sets
+	// it as OTel's global error handler. The README's "OnError" section has its rules.
 	OnError func(error)
 
 	// OTLPEndpoint is the host[:port] of the collector, without a scheme or

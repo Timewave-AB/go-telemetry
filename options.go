@@ -79,8 +79,8 @@ type Options struct {
 
 	// OnError, if set, receives SDK errors and log write errors, and Init sets
 	// it as OTel's global error handler. It must be safe for concurrent calls,
-	// and must not end a span of a provider built with a simple span processor,
-	// which deadlocks. The README's "OnError" section has the rest.
+	// and must not end a span of a provider built with sdktrace.WithSyncer: that
+	// deadlocks. The README's "OnError" section has the rest.
 	OnError func(error)
 
 	// OTLPEndpoint is the host[:port] of the collector, without a scheme or
@@ -98,10 +98,10 @@ type Options struct {
 	// so that an Options that leaves this out is safe.
 	OTLPInsecure bool
 
-	// A list, not a bit set or one boolean per signal: readers from the README's
-	// audience ranked the list first, for needing no operator, and the booleans
-	// last, for their double negatives. Valid while a signal is chosen per
-	// bundle, not per exporter.
+	// A list, not a bit set or one boolean per signal: two of three readers from
+	// the README's audience ranked the list first, for needing no operator, and
+	// all three ranked the booleans last, for their double negatives. Valid
+	// while a signal is chosen per bundle, not per exporter.
 
 	// OTLPSignals lists the signals OTLPEndpoint exports, such as
 	// []Signal{SignalLogs} to send only logs. Empty means all three. A signal

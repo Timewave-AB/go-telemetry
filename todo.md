@@ -39,7 +39,7 @@ Touches:
 
 ### 30. Move the release workflow's semver gate into a Python script with tests, so the check that guards a release is itself tested.
 
-Found by the principles pass of the release review of 0.2.0 (`.github/workflows/release.yml:50-108`). The release job has three steps, with four checks that no test runs, and `technical-principles.md` prefers a standalone, tested Python script. The checks: computing the next tag from the latest one and the bump, requiring the changelog heading for the new version, refusing a `**Breaking:**` entry under that heading in a patch release or in a minor release from v1.0.0, and requiring a `/vN` module path from v2. Move the four into a script in `release-tooling/`, with tests that cover a first tag, each bump, a missing heading, a `**Breaking:**` entry under each bump before and after v1.0.0 (including an indented one and one written `**Breaking**:`, which the grep at `release.yml:92` misses), and a module path with and without the suffix. Call the script from the workflow, and run its tests in the gate too, so a change to the script fails the gate.
+Found by the principles pass of the release review of 0.2.0 (`.github/workflows/release.yml:50-108`). The release job has three steps, with four checks that no test runs, and `technical-principles.md` prefers a standalone, tested Python script. The checks: computing the next tag from the latest one and the bump, requiring the changelog heading for the new version, refusing a `**Breaking:**` entry under that heading in a patch release or in a minor release from v1.0.0, and requiring a `/vN` module path from v2. Move the four into a script in `release-tooling/`, with tests that cover a first tag, each bump, a missing heading, a `**Breaking:**` entry under each bump before and after v1.0.0 (including an indented one and one written `**Breaking**:`, which the grep at `release.yml:92` misses), and a module path with and without the suffix. Call the script from the workflow, and run its tests in the gate too, so a change to the script fails the gate, and name them in the README's gate description.
 
 Touches:
 - `.github/workflows/release.yml`: lines 50-108
@@ -47,6 +47,7 @@ Touches:
 - `compose.yml`
 - `run-tests.sh`
 - `Dockerfile`
+- `README.md`: `## Development & testing` (small)
 
 ### 27. Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.
 

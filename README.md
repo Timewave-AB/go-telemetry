@@ -284,9 +284,9 @@ tel, err := telemetry.Init(ctx, telemetry.Options{
 
 - A non-empty list replaces the stdout default: nothing is written to stdout
   unless a handler in the list writes there.
-- The OTLP export is not in the list. It stays on whenever logs are exported:
-  `OTLPEndpoint` exports them, unless `OTLPSignals` leaves them out, or
-  `LogExporter` is set.
+- The OTLP export is not in the list. It stays on whenever
+  `LogExporter` is set, or `OTLPEndpoint` is set and `OTLPSignals` is empty or
+  lists `SignalLogs`.
 - A record below `Level` reaches no handler. At or above `Level`, a handler's
   own `Enabled` still decides.
 - One handler failing doesn't stop the others. Its error reaches `OnError`

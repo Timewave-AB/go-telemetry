@@ -49,7 +49,7 @@ func (g levelGate) passesSeverity(sev logsapi.Severity) bool {
 
 // ParseLevel maps a level name to its level by the rules Init applies to
 // Options.Level: any letter case, "warning" for "warn", and empty for "info".
-// A program can call it to check a level it reads, such as from LOG_LEVEL.
+// It lets a program check a name of its own, such as one read from LOG_LEVEL.
 func ParseLevel(s string) (slog.Level, error) {
 	switch strings.ToLower(s) {
 	case "error":

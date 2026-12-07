@@ -4,7 +4,7 @@
 
 2026-12-07, in the release review of 0.2.0, by its worker. Applies KISS (technical principles).
 
-`Init` hands `otel.SetErrorHandler` the caller's `OnError` directly. `errorReporter` counts only the `OnError` calls that `writeError` starts, and drops a write error while one runs. Only a write error can recurse: `OnError` logs, the write fails, and that calls `OnError` again. An SDK error doesn't come back through the SDK when `OnError` logs, so it needs no guard.
+`Init` hands `otel.SetErrorHandler` the caller's `OnError` directly. `errorReporter` counts only the `OnError` calls that `writeError` starts, and drops a write error while one runs. Only a write error can recurse: `OnError` logs, the write fails, and that calls `OnError` again. With the bundle's own batching providers, an SDK error doesn't come back through the SDK when `OnError` logs, so it needs no guard. A custom `LogHandlers` entry that exports through `sdklog.NewSimpleProcessor` can: its failed export calls `OnError` on the logging goroutine, so an `OnError` that logs through that handler recurses, and the guard doesn't stop it.
 
 The design this replaced also counted SDK errors, so write errors were dropped while `OnError` handled an SDK error. That tied two entry points to one counter with opposite rules, and readers misread it. Dropping that coupling changes two things: a failed write of `OnError`'s own log call during an SDK error reaches `OnError` once more, and so does a write error from another goroutine. Both are shown by tests in `on_error_test.go`.
 

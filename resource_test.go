@@ -145,7 +145,7 @@ func TestInitLogsNoWarningWhenEveryDetectorSucceeds(t *testing.T) {
 func attrMap(attrs []attribute.KeyValue) map[string]string {
 	m := make(map[string]string, len(attrs))
 	for _, kv := range attrs {
-		m[string(kv.Key)] = kv.Value.Emit()
+		m[string(kv.Key)] = kv.Value.String()
 	}
 	return m
 }

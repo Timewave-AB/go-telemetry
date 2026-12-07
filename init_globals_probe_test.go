@@ -7,7 +7,6 @@ import (
 
 	"go.opentelemetry.io/otel"
 	logsapi "go.opentelemetry.io/otel/log"
-	logsglobal "go.opentelemetry.io/otel/log/global"
 	metricapi "go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	traceapi "go.opentelemetry.io/otel/trace"
@@ -17,7 +16,7 @@ import (
 func getDefaultTracerProvider() traceapi.TracerProvider   { return otel.GetTracerProvider() }
 func getDefaultMeterProvider() metricapi.MeterProvider    { return otel.GetMeterProvider() }
 func getDefaultPropagator() propagation.TextMapPropagator { return otel.GetTextMapPropagator() }
-func getDefaultLoggerProvider() logsapi.LoggerProvider    { return logsglobal.GetLoggerProvider() }
+func getDefaultLoggerProvider() logsapi.LoggerProvider    { return otel.GetLoggerProvider() }
 func otelHandle(err error)                                { otel.Handle(err) }
 
 // installMarkerErrorHandler replaces the OTel error handler with one

@@ -17,7 +17,7 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 29 | 0.2.0 |  | question | **State the README's scale and horizon: how many programs and how many years the package is built for.** | 1 | 1 | 1 | 1 | 1 | 3 by 2 | 4.8 |
+| 29 | 0.2.0 |  |  | **State the README's scale and horizon: how many programs and how many years the package is built for.** | 1 | 1 | 1 | 1 | 1 | 3 by 2 | 4.8 |
 | 30 | 0.2.0 |  |  | **Move the release workflow's semver gate into a Python script with tests, so the check that guards a release is itself tested.** | 3 | 1 | 1 | 3 | 2 | code health by 2 | 4.4 |
 | 27 | 0.2.1 |  |  | **Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.** | 1 | 1 | 1 | 1 | 1 | code health by 2 | 5.2 |
 
@@ -25,7 +25,9 @@
 
 ### 29. State the README's scale and horizon: how many programs and how many years the package is built for.
 
-Found by the architecture pass of the release review of 0.2.0 (`README.md:9`). The goals name no scale or horizon, so a reviewer can't judge whether a design fits them. The human answers, and the answer goes under `## Goals` in the README. Question: how many programs will use this package, and for how many years must its code stay maintainable?
+Found by the architecture pass of the release review of 0.2.0 (`README.md:9`). The goals name no scale or horizon, so a reviewer can't judge whether a design fits them. The answer goes under `## Goals` in the README.
+
+Answered by the human on 2026-12-07: public programs use the package, outside Timewave too, and its code must stay maintainable for 7 years or more.
 
 Touches:
 - `README.md`: `## Goals` (small)

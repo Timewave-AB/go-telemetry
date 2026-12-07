@@ -3,9 +3,10 @@ FROM golang:1.27-alpine
 # gcc + musl-dev are needed for -race (CGO). Gremlins' --diff mode reads git.
 RUN apk --no-cache add gcc git musl-dev
 
-# Gremlins mutation-tests changed lines. Bump its version here by hand: Renovate
-# doesn't read a go install line.
+# Gremlins mutation-tests changed lines, and staticcheck fails the gate on a
+# deprecated API. Bump both versions here by hand: Renovate doesn't read a go install line.
 RUN go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0 \
+    && go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 \
     && go clean -cache -modcache
 
 WORKDIR /src

@@ -449,8 +449,9 @@ Never call these inside library code — they belong in `main`.
 - `Init` never waits for the collector, so a collector that is silent, down
   or refusing data doesn't make `Init` fail. `Init` returns an error only for
   invalid `Options` or a `ctx` cancelled before or during `Init`: treat it as
-  a startup error and stop. After startup, the exporters report faults to
-  `OnError` when you set it, and `Flush` and `Shutdown` return theirs.
+  a startup error and stop. After startup, the exporters report their
+  asynchronous faults to `OnError` when you set it, and `Flush` and `Shutdown`
+  return the faults they meet.
 - `OTLPEndpoint == ""` and no exporter overrides: logs go to `LogHandlers`
   (by default stdout);
   traces/metrics use noop providers. No exporters are created, no

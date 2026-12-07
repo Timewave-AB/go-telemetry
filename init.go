@@ -20,9 +20,10 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
-// Init builds a Telemetry bundle. Init never waits for the collector. It
-// returns an error only for invalid Options or a ctx cancelled before or during
-// Init, so treat an error as a startup error and stop.
+// Init builds a Telemetry bundle. Init never waits for the collector. An error
+// means invalid Options, a ctx cancelled before or during Init, or a failure in
+// the SDK's own setup, such as its experimental self-observability
+// (OTEL_GO_X_OBSERVABILITY=true): treat it as a startup error and stop.
 //
 // After startup, the exporters report their asynchronous faults to
 // Options.OnError when it is set, and Flush and Shutdown return the faults they

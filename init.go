@@ -20,16 +20,18 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
-// Init builds a Telemetry bundle. Init never contacts the collector. It returns
-// an error only for invalid Options or a ctx that is already cancelled, so
-// treat an error as a startup error and stop.
+// Init builds a Telemetry bundle. Init never waits for the collector. It
+// returns an error only for invalid Options or a ctx cancelled before or during
+// Init, so treat an error as a startup error and stop.
 //
-// Exporter faults after startup go to Options.OnError when it is set.
+// After startup, exporter faults go to Options.OnError when it is set, and
+// Flush and Shutdown return theirs.
 //
-// Init never reads or writes OTel globals unless Options.OnError is set (in
-// which case otel.SetErrorHandler is installed so SDK errors reach the
+// Init itself never reads or writes OTel globals unless Options.OnError is set
+// (in which case otel.SetErrorHandler is installed so SDK errors reach the
 // caller). The SDK has one such handler per process, so the last Init that sets
-// OnError gets every bundle's SDK errors.
+// OnError gets every bundle's SDK errors. With OTEL_GO_X_OBSERVABILITY=true the
+// SDK also reads the global meter provider.
 //
 // Call (*Telemetry).Shutdown to flush exporters; it is idempotent and
 // respects the caller's ctx for its timeout budget.

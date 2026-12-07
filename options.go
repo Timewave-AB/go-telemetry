@@ -39,8 +39,10 @@ func (t Transport) String() string {
 type Signal int
 
 const (
+	_ Signal = iota // the zero value, which is not a signal
+
 	// SignalLogs is the log records.
-	SignalLogs Signal = iota + 1
+	SignalLogs
 	// SignalTraces is the spans.
 	SignalTraces
 	// SignalMetrics is the metrics.

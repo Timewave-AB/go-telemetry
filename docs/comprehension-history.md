@@ -358,3 +358,79 @@ Inherited architect, would restructure first:
 - Locality: `internal/core/on_error.go:28` errorReporter.running: hidden shared state across goroutines
 - Locality: `internal/core/init.go:51` initWith: order dependence between six steps
 - Shape: `internal/core/init.go:174` logOutputs: log outputs go by three names, local, LogHandlers and outputs
+
+## 2026-12-07T18:06:09Z, item-26 at 81beefc
+
+| Seat | Navigation | Locality | Shape | Self-sufficiency | Overall |
+|---|---|---|---|---|---|
+| Junior A | 8 | 7 | 8 | 8 | 7.5 |
+| Mid A | 8 | 7 | 8 | 7 | 7.5 |
+| Maintainability senior | 8 | 7.5 | 8 | 7 | 7.5 |
+| Inherited architect | 7.5 | 7 | 7 | 8 | 7.5 |
+| Mean | 7.88 | 7.13 | 7.75 | 7.50 | 7.50 |
+
+Junior A, hardest first:
+
+- Shape, Overall: `otlp_exporter_config.go:40` validateOTLPEndpoint: five rejection paths over three functions, and what url.Parse does with %, userinfo, ? and #
+- Locality, Overall: `on_error.go:42` errorReporter.writeError: one counter shared by two entry points, understood only from the long comment
+- Self-sufficiency: `level.go:41` levelGate.passesSeverity: the bridge's severity offset is taken on trust
+- Locality: `init.go:61` initWith: the step order is held by a comment, not by the code
+
+Mid A, hardest first:
+
+- Locality, Self-sufficiency, Overall: `on_error.go:42` errorReporter.writeError: correct only given SDK goroutine facts the repo cannot show
+- Self-sufficiency, Overall: `init.go:23` Init: the cancelled-ctx error cause can't be traced to any code in this repo
+- Shape: `otlp_exporter_config.go:40` validateOTLPEndpoint: clever rather than obvious; needs url.Parse and SplitHostPort behaviour on brackets and %25
+- Self-sufficiency: `level.go:41` levelGate.passesSeverity: the offset makes sense only with knowledge of the otelslog bridge
+
+Maintainability senior, hardest first:
+
+- Self-sufficiency, Overall: `init.go:23` Init: the doc names a cancelled ctx as an error cause, and no path in this repo or its tests shows it
+- Shape: `otlp_exporter_config.go:40` validateOTLPEndpoint: validation round-trips the value through three functions and the standard library's parser
+- Locality: `on_error.go:42` errorReporter.writeError: one atomic counter with two drop rules, and a deadlock the code says it can't prevent
+- Self-sufficiency: `otlp_exporter_config.go:28` exporterOptions: TLS is decided by the scheme and a per-transport noTLS option
+
+Inherited architect, would restructure first:
+
+- Locality, Overall: `on_error.go:42` errorReporter.writeError: silent write-error drop, with the process's error handler shared by the last Init
+- Locality: `level.go:41` levelGate.passesSeverity: the level gate is applied twice
+- Locality: `init.go:61` initWith: the step order carries the safety of the function
+- Shape: `options.go:101` Options.OnError: the OnError contract is written four times (README, options.go, on_error.go, init.go)
+
+## 2026-12-07T18:08:53Z, item-26 rerun at 81beefc
+
+| Seat | Navigation | Locality | Shape | Self-sufficiency | Overall |
+|---|---|---|---|---|---|
+| Junior A | 8 | 7 | 7.5 | 7 | 7.5 |
+| Mid A | 8 | 7 | 8 | 7.5 | 7.5 |
+| Maintainability senior | 8 | 7 | 8 | 7 | 7.5 |
+| Inherited architect | 7.5 | 7 | 7.5 | 8 | 7.5 |
+| Mean | 7.88 | 7.00 | 7.75 | 7.38 | 7.50 |
+
+Junior A, hardest first:
+
+- Locality, Overall: `on_error.go:42` errorReporter.writeError: four rules at once, one counter shared across goroutines; reread three times
+- Shape: `otlp_exporter_config.go:40` validateOTLPEndpoint: three functions that depend on each other, and the host comparison catches what url.Parse decodes
+- Self-sufficiency: `init.go:23` Init: the cancelled-ctx error cause can't be traced to any code in this repo
+- Self-sufficiency: `resource.go:20` buildResource: nothing says where OTEL_RESOURCE_ATTRIBUTES reaches the resource
+
+Mid A, hardest first:
+
+- Locality, Overall: `on_error.go:42` errorReporter.writeError: one atomic counter with opposite rules at two entry points, and a deadlock the code leaves to the caller
+- Shape: `otlp_exporter_config.go:40` validateOTLPEndpoint: checks the endpoint through the resolver it guards
+- Self-sufficiency: `resource.go:20` buildResource: the env-variable merge happens in the SDK, and only a test shows it
+- Self-sufficiency: `otlp_exporter_config.go:28` exporterOptions: nothing says why nil turns TLS off for HTTP
+
+Maintainability senior, hardest first:
+
+- Self-sufficiency, Overall: `init.go:190` logOutputs: neither it nor `handler_multi.go:31` says why OTLP must come last
+- Shape: `otlp_exporter_config.go:40` validateOTLPEndpoint: it and resolveOTLPEndpoint depend on each other in a cycle
+- Locality: `on_error.go:42` errorReporter.writeError: process-wide counter drops write errors of unrelated goroutines
+- Self-sufficiency: `resource.go:20` buildResource: the README's env-variable promises are kept somewhere the code doesn't show
+
+Inherited architect, would restructure first:
+
+- Locality, Overall: `on_error.go:42` errorReporter.writeError: the OnError contract is spread over four places, and the error handler is process-global
+- Locality: `level.go:41` levelGate.passesSeverity: the level gate is applied in two places, with a hard-coded bridge offset
+- Navigation: `otlp_exporter_config.go:17` exporterEndpoint: the file name points to a config, and it holds endpoint code
+- Shape: `handler_multi.go:13` multiHandler: three jobs under a one-job name

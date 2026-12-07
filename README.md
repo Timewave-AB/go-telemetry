@@ -241,8 +241,9 @@ may also return an export error.
   one OpenTelemetry global `Init` ever sets. OpenTelemetry has one error
   handler per process, so when several `Init` calls set `OnError`, the last
   one receives the SDK errors of them all. It can start receiving them before
-  `Init` returns, so it must not use the bundle `Init` returns without
-  checking that it exists.
+  `Init` returns, so it must not read the bundle `Init` returns unless the
+  caller publishes the bundle with synchronization, such as an `atomic.Pointer`,
+  and the callback checks that it is set.
 - `OnError` may log through the same bundle, with three limits:
   - While it handles a write error, the write errors of other log calls, on
     any goroutine, are dropped, so a failing output can't call it without
@@ -485,9 +486,10 @@ Never call these inside library code — they belong in `main`.
 - `Init` never waits for the collector, so a collector that is silent, down
   or refusing data doesn't make `Init` fail. An `Init` error means one of
   three things: invalid `Options`, a `ctx` that is cancelled or past its
-  deadline when `Init` is called, or a failure in the SDK's own
-  setup, such as its experimental self-observability
-  (`OTEL_GO_X_OBSERVABILITY=true`). Treat it as a startup error and stop.
+  deadline when `Init` is called (one that ends while `Init` runs can fail it
+  too), or a failure in the SDK's own setup, such as its experimental
+  self-observability (`OTEL_GO_X_OBSERVABILITY=true`). Treat it as a startup
+  error and stop.
   After startup, errors go where [OnError](#onerror) says.
 - `OTLPEndpoint == ""` and no exporter overrides: logs go to `LogHandlers`
   (by default stdout);

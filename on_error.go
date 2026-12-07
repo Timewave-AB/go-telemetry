@@ -6,9 +6,10 @@ import "sync/atomic"
 // calls, which slog would otherwise discard. Init installs OnError itself as
 // the OTel SDK's error handler, so SDK errors don't pass through here. They
 // need no guard: with the bundle's batching providers, an error that OnError
-// logs doesn't come back through the SDK. A provider with a simple processor
-// (sdktrace.WithSyncer) isn't safe: OnError must not end its spans, which
-// deadlocks.
+// logs doesn't come back through the SDK at once. If that record's export
+// fails later, OnError gets that error, as the README says. A provider with a
+// simple processor (sdktrace.WithSyncer) isn't safe: OnError must not end its
+// spans, which deadlocks.
 //
 // OnError may log through the bundle, and a failed write there would call it
 // again without end. running stops that. It counts writeError's OnError calls

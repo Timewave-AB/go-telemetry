@@ -20,10 +20,11 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
-// Init builds a Telemetry bundle. Init never contacts the collector, and
-// returns an error only for invalid Options, so treat an error as a
-// configuration error. Faults after startup go to Options.OnError, where it is
-// set.
+// Init builds a Telemetry bundle. Init never contacts the collector. It returns
+// an error only for invalid Options or a ctx that is already cancelled, so
+// treat an error as a startup error and stop.
+//
+// Exporter faults after startup go to Options.OnError when it is set.
 //
 // Init never reads or writes OTel globals unless Options.OnError is set (in
 // which case otel.SetErrorHandler is installed so SDK errors reach the

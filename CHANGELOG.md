@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `Options.OTLPSignals` chooses which signals `OTLPEndpoint` exports, such as `[]telemetry.Signal{telemetry.SignalLogs}` to send only logs. Left empty, it keeps all three, so no caller changes. A signal left out gets a noop provider, and its exporter override still turns it on.
 - `ParseLevel(name) (slog.Level, error)` is exported. It checks a level name by the rules `Init` applies to `Options.Level`: any letter case, `warning` for `warn`, and empty for `info`, so a program can check a level it reads at startup.
 
 ## 0.1.1

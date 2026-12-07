@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `ParseLevel(name) (slog.Level, error)` is exported. It checks a level name by the rules `Init` applies to `Options.Level`: any letter case, `warning` for `warn`, and empty for `info`, so a program can check a level it reads at startup.
+
 ## 0.1.1
 
 - `Init` returns an error for an `OTLPEndpoint` with an unbalanced bracket, such as `[::1`, `::1]` or `[collector`, or with brackets around a host that is not an IPv6 address, such as `[collector]`, where it used to strip the bracket and export to the address left over. Write the endpoint as `host[:port]`, with brackets only around an IPv6 address: `::1`, `[::1]` and `[::1]:4317` still work.

@@ -24,8 +24,9 @@ import (
 // returns an error only for invalid Options or a ctx cancelled before or during
 // Init, so treat an error as a startup error and stop.
 //
-// After startup, exporter faults go to Options.OnError when it is set, and
-// Flush and Shutdown return theirs.
+// After startup, the exporters report their asynchronous faults to
+// Options.OnError when it is set, and Flush and Shutdown return the faults they
+// meet.
 //
 // Init itself never reads or writes OTel globals unless Options.OnError is set
 // (in which case otel.SetErrorHandler is installed so SDK errors reach the

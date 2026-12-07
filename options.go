@@ -31,8 +31,6 @@ func (t Transport) String() string {
 	}
 }
 
-// docs/decisions.md: "Spell Options.OTLPSignals as a list of Signal".
-
 // Signal names one of the three OpenTelemetry signals, for Options.OTLPSignals.
 // The zero value is not a signal, so Init refuses it.
 type Signal int
@@ -80,7 +78,9 @@ type Options struct {
 	MetricExportInterval time.Duration
 
 	// OnError, if set, receives SDK errors and log write errors, and Init sets
-	// it as OTel's global error handler. The README's "OnError" section has its rules.
+	// it as OTel's global error handler. It must be safe for concurrent calls,
+	// and must not end a span of a provider built with a simple span processor,
+	// which deadlocks. The README's "OnError" section has the rest.
 	OnError func(error)
 
 	// OTLPEndpoint is the host[:port] of the collector, without a scheme or
@@ -97,6 +97,11 @@ type Options struct {
 	// localhost or in the same pod usually expects. The zero value uses TLS,
 	// so that an Options that leaves this out is safe.
 	OTLPInsecure bool
+
+	// A list, not a bit set or one boolean per signal: readers from the README's
+	// audience ranked the list first, for needing no operator, and the booleans
+	// last, for their double negatives. Valid while a signal is chosen per
+	// bundle, not per exporter.
 
 	// OTLPSignals lists the signals OTLPEndpoint exports, such as
 	// []Signal{SignalLogs} to send only logs. Empty means all three. A signal

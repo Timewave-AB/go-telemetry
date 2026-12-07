@@ -17,7 +17,8 @@ func hostAndProcess() []resource.Option {
 // buildResource describes this process to the collector: the caller's
 // service.name and service.version, and what the detectors find. When a
 // detector fails, the resource holds everything else and the error says why.
-// The SDK merges OTEL_RESOURCE_ATTRIBUTES and OTEL_SERVICE_NAME in later, under this resource, so ServiceName wins.
+// The SDK merges OTEL_RESOURCE_ATTRIBUTES and OTEL_SERVICE_NAME in later,
+// under this resource, so ServiceName wins.
 func buildResource(ctx context.Context, serviceName, serviceVersion string, detectors ...resource.Option) (*resource.Resource, error) {
 	service := resource.WithAttributes(
 		semconv.ServiceName(serviceName),

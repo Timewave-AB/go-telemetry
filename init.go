@@ -28,12 +28,14 @@ import (
 )
 
 // Init builds a Telemetry bundle. Init never waits for the collector. An error
-// means a ctx already done (cancelled or past its deadline) when Init is called, invalid Options, or a
-// failure in the SDK's own setup, such as its experimental self-observability
-// (OTEL_GO_X_OBSERVABILITY=true): treat it as a startup error and stop.
+// means invalid Options, a ctx already done (cancelled or past its deadline)
+// when Init is called, or a failure in the SDK's own setup, such as its
+// experimental self-observability (OTEL_GO_X_OBSERVABILITY=true): treat it as
+// a startup error and stop.
 //
-// Errors after startup go to Options.OnError. Init sets an OTel global only
-// when OnError is set, as the README's "OnError" section says. With
+// Errors after startup go to Options.OnError where it is set, as the README's
+// "OnError" section says. Init sets an OTel global only
+// when OnError is set. With
 // OTEL_GO_X_OBSERVABILITY=true the SDK also reads the global meter provider.
 //
 // Call (*Telemetry).Shutdown to flush exporters; it is idempotent and
@@ -48,9 +50,9 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 // The order of its steps:
 //
 //  1. The ctx check, so a cancelled ctx fails Init whatever the exporters do
-//     with one. Then resolve, before anything is started, so a bad option
-//     leaves nothing to shut down. It also decides once which signals are
-//     exported, so the logger provider and the log outputs can't disagree.
+//     with one. Then resolve, before anything is started, so a bad option is
+//     found while nothing is running. Resolve also decides once which signals
+//     are exported, so the logger provider and the log outputs can't disagree.
 //  2. The resource, which every provider needs. A failed detector doesn't stop
 //     Init: step 5 warns of it.
 //  3. The providers, before the error handler: where one fails to start, Init
@@ -107,9 +109,9 @@ func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...
 	return tel, nil
 }
 
-// settings is what the providers build from: resolve's reading of Options.
-// It leaves out the endpoint, OTLPInsecure, Level and OTLPSignals as written,
-// so gate, on and collector are the only form of each.
+// settings is what the providers build from: resolve's reading of Options. Of
+// the endpoint, OTLPInsecure, Level and OTLPSignals it holds only the read
+// form (collector, gate and on), so no provider reads the raw one.
 type settings struct {
 	gate levelGate
 	on   signals
@@ -154,8 +156,8 @@ func resolve(opts Options) (settings, error) {
 	}, nil
 }
 
-// checkNames rejects the options that name something: the service, the
-// transport, the log outputs and the signals.
+// checkNames rejects a missing service name, an unknown transport, a nil log
+// handler and an unknown signal.
 func checkNames(opts Options) error {
 	if opts.ServiceName == "" {
 		return errors.New("telemetry: ServiceName is required")
@@ -217,7 +219,10 @@ type startedProviders struct {
 
 // startProviders starts an SDK provider for each signal that is on. Where one
 // fails to start, it shuts down those already started, and returns the start
-// error alone: a failed shutdown of a half-started set has nothing to add.
+// error alone, since a failed shutdown of a half-started set tells the caller
+// nothing more. The
+// shutdown ignores ctx's cancellation, since the failure is often that ctx
+// being cancelled, and a provider shut down with a cancelled ctx stops nothing.
 func startProviders(ctx context.Context, s settings, res *resource.Resource) (startedProviders, error) {
 	sp := startedProviders{
 		logger: logsnoop.NewLoggerProvider(),
@@ -226,7 +231,7 @@ func startProviders(ctx context.Context, s settings, res *resource.Resource) (st
 	}
 	var started providers
 	fail := func(signal string, err error) (startedProviders, error) {
-		_ = started.shutdown(ctx)
+		_ = started.shutdown(context.WithoutCancel(ctx))
 		return startedProviders{}, fmt.Errorf("telemetry: %s: %w", signal, err)
 	}
 	if s.on.logs {

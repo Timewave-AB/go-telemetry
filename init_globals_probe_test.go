@@ -1,6 +1,8 @@
 package telemetry
 
 import (
+	"log"
+	"os"
 	"testing"
 
 	"go.opentelemetry.io/otel"
@@ -24,8 +26,17 @@ func installMarkerErrorHandler(fn func(error)) {
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(fn))
 }
 
+// TestMain sets the error handler before any test does. OTel makes the first
+// handler ever set also its default, so without this the first test's OnError
+// would stay the process's handler for good, and later SDK errors would never
+// reach stderr.
+func TestMain(m *testing.M) {
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) { log.Print(err) }))
+	os.Exit(m.Run())
+}
+
 // restoreErrorHandlerAfter puts back, when the test ends, the error handler
-// that was installed before it, whoever set it.
+// that was installed before it.
 func restoreErrorHandlerAfter(t *testing.T) {
 	t.Helper()
 	previous := otel.GetErrorHandler()

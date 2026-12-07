@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,8 +159,8 @@ func discardLogs() []slog.Handler {
 	return []slog.Handler{NewTextHandler(io.Discard)}
 }
 
-// Init checks ctx itself, so the rule holds whatever the exporters do with a
-// cancelled ctx.
+// Init checks ctx itself, so a cancelled ctx fails it whatever the exporters
+// do with one.
 func TestInitWithACancelledCtx(t *testing.T) {
 	collector := func(transport Transport, signal Signal) func(*Options) {
 		return func(o *Options) {
@@ -219,5 +220,50 @@ func TestInitWithAnExpiredCtx(t *testing.T) {
 	}
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Init = %v, want an error that wraps context.DeadlineExceeded", err)
+	}
+}
+
+// shutdownRecorder is a log exporter that notes its shutdown.
+type shutdownRecorder struct {
+	discardLogExporter
+	shutDown atomic.Bool
+}
+
+func (r *shutdownRecorder) Shutdown(context.Context) error {
+	r.shutDown.Store(true)
+	return nil
+}
+
+// An HTTP trace exporter fails to start on a cancelled ctx, after the logs
+// provider has started.
+func TestAFailedStartShutsDownTheProvidersAlreadyStarted(t *testing.T) {
+	logs := &shutdownRecorder{}
+	opts := baseOpts()
+	opts.LogExporter = logs
+	opts.OTLPEndpoint = "localhost"
+	opts.OTLPInsecure = true
+	opts.Transport = TransportHTTP
+	opts.OTLPSignals = []Signal{SignalTraces}
+	s, err := resolve(opts)
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	res, err := buildResource(context.Background(), "test-svc", "0.0.1")
+	if err != nil {
+		t.Fatalf("buildResource: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	sp, err := startProviders(ctx, s, res)
+
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "traces") {
+		t.Errorf("startProviders = %v, want an error naming traces that wraps context.Canceled", err)
+	}
+	if len(sp.list) != 0 {
+		t.Errorf("startProviders returned %d providers with its error, want none", len(sp.list))
+	}
+	if !logs.shutDown.Load() {
+		t.Error("the logs provider started before the failure wasn't shut down")
 	}
 }

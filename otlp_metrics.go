@@ -16,8 +16,8 @@ func newMeterProvider(ctx context.Context, s settings, res *resource.Resource) (
 		return nil, err
 	}
 	readerOpts := []sdkmetric.PeriodicReaderOption{}
-	if s.MetricExportInterval > 0 {
-		readerOpts = append(readerOpts, sdkmetric.WithInterval(s.MetricExportInterval))
+	if s.metricExportInterval > 0 {
+		readerOpts = append(readerOpts, sdkmetric.WithInterval(s.metricExportInterval))
 	}
 	return sdkmetric.NewMeterProvider(
 		// Recording a measurement never waits for the collector: the
@@ -28,10 +28,10 @@ func newMeterProvider(ctx context.Context, s settings, res *resource.Resource) (
 }
 
 func newMetricExporter(ctx context.Context, s settings) (sdkmetric.Exporter, error) {
-	if s.MetricExporter != nil {
-		return s.MetricExporter, nil
+	if s.metricExporter != nil {
+		return s.metricExporter, nil
 	}
-	if s.Transport == TransportHTTP {
+	if s.transport == TransportHTTP {
 		return otlpmetrichttp.New(ctx, exporterOptions(s, "/v1/metrics", otlpmetrichttp.WithEndpointURL, otlpmetrichttp.WithTLSClientConfig(nil))...)
 	}
 	return otlpmetricgrpc.New(ctx, exporterOptions(s, "/v1/metrics", otlpmetricgrpc.WithEndpointURL, otlpmetricgrpc.WithTLSCredentials(insecure.NewCredentials()))...)

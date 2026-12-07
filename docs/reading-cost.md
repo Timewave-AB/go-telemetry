@@ -260,3 +260,34 @@ Read most (opens and searches):
 Read most (opens and searches):
 
 - `run-tests.sh` 1
+
+## Reading cost, chunk fce113978f75, finished 2026-12-07T16:51:27Z
+
+75016 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `api_test.go` 4
+- `README.md` 2
+- `level_test.go` 2
+- `CHANGELOG.md` 1
+- `init.go` 1
+- `level.go` 1
+- `run-tests.sh` 1
+
+## Reading cost, chunk 57c6947efffe, finished 2026-12-07T17:13:01Z
+
+220258 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `README.md` 3
+- `otlp_delivery_test.go` 3
+- `api_test.go` 2
+- `init.go` 2
+- `options.go` 2
+- `compose.yml` 1
+- `init_validate_test.go` 1
+- `options_test.go` 1
+- `otlp_traces_test.go` 1
+- `run-tests.sh` 1

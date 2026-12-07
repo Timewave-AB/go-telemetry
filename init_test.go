@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
 
 	logsnoop "go.opentelemetry.io/otel/log/noop"
 	metricapi "go.opentelemetry.io/otel/metric"
@@ -202,5 +203,21 @@ func TestInitWithACancelledCtx(t *testing.T) {
 				t.Errorf("Init = %v, want an error that wraps context.Canceled", err)
 			}
 		})
+	}
+}
+
+func TestInitWithAnExpiredCtx(t *testing.T) {
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	opts := baseOpts()
+	opts.LogHandlers = discardLogs()
+
+	tel, err := Init(ctx, opts)
+	if tel != nil {
+		_ = tel.Shutdown(context.Background())
+		t.Errorf("Init returned a bundle, want nil")
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Init = %v, want an error that wraps context.DeadlineExceeded", err)
 	}
 }

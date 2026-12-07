@@ -58,19 +58,19 @@ type SpanLogger struct {
 }
 
 func (s *SpanLogger) Debug(msg string, args ...any) {
-	s.logger.DebugContext(s.ctx, msg, args...)
+	s.logger.emit(s.ctx, 1, LevelDebug, msg, args)
 }
 func (s *SpanLogger) Verbose(msg string, args ...any) {
-	s.logger.VerboseContext(s.ctx, msg, args...)
+	s.logger.emit(s.ctx, 1, LevelVerbose, msg, args)
 }
 func (s *SpanLogger) Info(msg string, args ...any) {
-	s.logger.InfoContext(s.ctx, msg, args...)
+	s.logger.emit(s.ctx, 1, LevelInfo, msg, args)
 }
 func (s *SpanLogger) Warn(msg string, args ...any) {
-	s.logger.WarnContext(s.ctx, msg, args...)
+	s.logger.emit(s.ctx, 1, LevelWarn, msg, args)
 }
 func (s *SpanLogger) Error(msg string, args ...any) {
-	s.logger.ErrorContext(s.ctx, msg, args...)
+	s.logger.emit(s.ctx, 1, LevelError, msg, args)
 }
 
 // With returns a new SpanLogger bound to the same span whose every

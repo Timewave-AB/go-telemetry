@@ -5,24 +5,55 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
 // failingWriter fails every write, as a closed file or a full disk does.
 type failingWriter struct{}
 
-func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+func (failingWriter) Write([]byte) (int, error) { return 0, errWriteFailed }
+
+// errWriteFailed is the error failingWriter returns. A test counts the errors it
+// made itself, by value: other bundles in the test binary may still be
+// reporting SDK errors to the process-wide handler.
+var errWriteFailed = errors.New("write failed")
+
+// collectedErrors is an OnError target that a stray goroutine may also call.
+type collectedErrors struct {
+	mu   sync.Mutex
+	errs []error
+}
+
+func (c *collectedErrors) add(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.errs = append(c.errs, err)
+}
+
+// count returns how many collected errors are, or wrap, target.
+func (c *collectedErrors) count(target error) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, err := range c.errs {
+		if errors.Is(err, target) {
+			n++
+		}
+	}
+	return n
+}
 
 func failingLogs() []slog.Handler {
 	return []slog.Handler{NewTextHandler(failingWriter{})}
 }
 
 func TestLogWriteErrorReachesOnErrorWithoutOTLP(t *testing.T) {
-	var got []error
+	var got collectedErrors
 	opts := baseOpts()
 	opts.LogHandlers = failingLogs()
-	opts.OnError = func(err error) { got = append(got, err) }
-	defer restoreDefaultOtelErrorHandler()
+	opts.OnError = got.add
+	restoreErrorHandlerAfter(t)
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
@@ -31,24 +62,27 @@ func TestLogWriteErrorReachesOnErrorWithoutOTLP(t *testing.T) {
 
 	tel.Logger.Info("lost line")
 
-	if len(got) != 1 {
-		t.Fatalf("OnError got %d errors, want 1: %v", len(got), got)
+	if n := got.count(errWriteFailed); n != 1 {
+		t.Fatalf("OnError got %d write errors, want 1", n)
 	}
 }
 
 func TestOnErrorMayLogThroughItsOwnBundle(t *testing.T) {
 	var tel *Telemetry
-	calls := 0
+	var calls atomic.Int32
 	opts := baseOpts()
 	opts.LogHandlers = failingLogs()
-	opts.OnError = func(error) {
-		calls++
-		if calls > 3 {
-			t.Fatal("OnError re-entered through its own log call")
+	opts.OnError = func(err error) {
+		if !errors.Is(err, errWriteFailed) {
+			return
+		}
+		if calls.Add(1) > 3 {
+			t.Error("OnError re-entered through its own log call")
+			return
 		}
 		tel.Logger.Error("reporting a write error")
 	}
-	defer restoreDefaultOtelErrorHandler()
+	restoreErrorHandlerAfter(t)
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
@@ -58,46 +92,48 @@ func TestOnErrorMayLogThroughItsOwnBundle(t *testing.T) {
 	tel.Logger.Info("lost line")
 	tel.Logger.Info("second lost line")
 
-	if calls != 2 {
-		t.Errorf("OnError ran %d times, want once per failed log call: 2", calls)
+	if n := calls.Load(); n != 2 {
+		t.Errorf("OnError ran %d times for a write error, want once per failed log call: 2", n)
 	}
 }
 
 func TestSDKErrorAndTheWriteErrorOfOnErrorsLogCallEachReachOnError(t *testing.T) {
 	var tel *Telemetry
-	var got []error
+	var got collectedErrors
+	sdkErr := errors.New("export failed")
 	opts := baseOpts()
 	opts.LogHandlers = failingLogs()
 	opts.OnError = func(err error) {
-		got = append(got, err)
+		if err != sdkErr && !errors.Is(err, errWriteFailed) {
+			return
+		}
+		got.add(err)
 		tel.Logger.Error("reporting an error")
 	}
-	defer restoreDefaultOtelErrorHandler()
+	restoreErrorHandlerAfter(t)
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
 	defer func() { _ = tel.Shutdown(context.Background()) }()
 
-	sdkErr := errors.New("export failed")
 	otelHandle(sdkErr)
 
-	if len(got) != 2 || got[0] != sdkErr || got[1] == sdkErr {
-		t.Fatalf("OnError got %v, want the SDK error, then the write error of the log call OnError made", got)
+	if got.count(sdkErr) != 1 || got.count(errWriteFailed) != 1 {
+		t.Fatalf("OnError got %d SDK errors and %d write errors, want one each: the SDK error, then the write error of the log call OnError made", got.count(sdkErr), got.count(errWriteFailed))
 	}
 
 	tel.Logger.Info("lost line")
 
-	if len(got) != 3 {
-		t.Errorf("OnError got %d errors, want a third: the write error of a log call made after the SDK error", len(got))
+	if n := got.count(errWriteFailed); n != 2 {
+		t.Errorf("OnError got %d write errors, want a second: the write error of a log call made after the SDK error", n)
 	}
 }
 
 func TestWriteErrorReachesOnErrorWhileOnErrorHandlesAnSDKError(t *testing.T) {
 	inSDKError, release := make(chan struct{}), make(chan struct{})
 	sdkErr := errors.New("export failed")
-	var mu sync.Mutex
-	var writeErrs int
+	var writeErrs atomic.Int32
 	opts := baseOpts()
 	opts.LogHandlers = failingLogs()
 	opts.OnError = func(err error) {
@@ -106,11 +142,11 @@ func TestWriteErrorReachesOnErrorWhileOnErrorHandlesAnSDKError(t *testing.T) {
 			<-release
 			return
 		}
-		mu.Lock()
-		defer mu.Unlock()
-		writeErrs++
+		if errors.Is(err, errWriteFailed) {
+			writeErrs.Add(1)
+		}
 	}
-	defer restoreDefaultOtelErrorHandler()
+	restoreErrorHandlerAfter(t)
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
@@ -124,10 +160,8 @@ func TestWriteErrorReachesOnErrorWhileOnErrorHandlesAnSDKError(t *testing.T) {
 	close(release)
 	<-done
 
-	mu.Lock()
-	defer mu.Unlock()
-	if writeErrs != 1 {
-		t.Errorf("OnError got %d write errors, want 1: an SDK error's OnError call doesn't hold other write errors back", writeErrs)
+	if n := writeErrs.Load(); n != 1 {
+		t.Errorf("OnError got %d write errors, want 1: an SDK error's OnError call doesn't hold other write errors back", n)
 	}
 }
 
@@ -135,9 +169,10 @@ func TestInitDoesNotTouchErrorHandlerWhenOnErrorUnset(t *testing.T) {
 	// Install a marker handler before Init. If Init leaves the global
 	// error handler alone (the documented behaviour for OnError == nil),
 	// our marker remains active and otel.Handle reaches it.
-	var hit int
-	installMarkerErrorHandler(func(error) { hit++ })
-	defer restoreDefaultOtelErrorHandler()
+	probe := errors.New("probe")
+	var hit collectedErrors
+	restoreErrorHandlerAfter(t)
+	installMarkerErrorHandler(hit.add)
 
 	opts := baseOpts()
 	tel, err := Init(context.Background(), opts)
@@ -146,33 +181,27 @@ func TestInitDoesNotTouchErrorHandlerWhenOnErrorUnset(t *testing.T) {
 	}
 	defer tel.Shutdown(context.Background())
 
-	otelHandle(errors.New("probe"))
-	if hit != 1 {
-		t.Errorf("Init replaced our marker handler; hit=%d, want 1", hit)
+	otelHandle(probe)
+	if n := hit.count(probe); n != 1 {
+		t.Errorf("Init replaced our marker handler; it got the probe %d times, want 1", n)
 	}
 }
 
 func TestInitOnErrorReceivesOTelSDKErrors(t *testing.T) {
-	var captured []error
-	var mu sync.Mutex
+	var captured collectedErrors
+	sdkFailure := errors.New("sdk-failure")
 	opts := baseOpts()
-	opts.OnError = func(err error) {
-		mu.Lock()
-		defer mu.Unlock()
-		captured = append(captured, err)
-	}
+	opts.OnError = captured.add
+	restoreErrorHandlerAfter(t)
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
 	defer tel.Shutdown(context.Background())
-	defer restoreDefaultOtelErrorHandler()
 
-	otelHandle(errors.New("sdk-failure"))
+	otelHandle(sdkFailure)
 
-	mu.Lock()
-	defer mu.Unlock()
-	if len(captured) != 1 || captured[0].Error() != "sdk-failure" {
-		t.Errorf("OnError did not receive SDK error; captured = %v", captured)
+	if n := captured.count(sdkFailure); n != 1 {
+		t.Errorf("OnError received the SDK error %d times, want 1", n)
 	}
 }

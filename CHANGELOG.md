@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Document in the README and on `Init` that `Init` never waits for the collector, so a collector that is silent, down or refusing data does not make it fail. An `Init` error means invalid `Options` or a failure in the SDK's own setup: treat it as a startup error. The text also says where exporter faults go after startup. `Init` now always fails with the `ctx`'s error if `ctx` is already cancelled when it is called; before, only the OTLP/HTTP trace exporter made it fail.
+- Document in the README and on `Init` that `Init` never waits for the collector, so a collector that is silent, down or refusing data does not make it fail. An `Init` error means invalid `Options` or a failure in the SDK's own setup: treat it as a startup error. The text also says where exporter faults go after startup.
+- **Breaking:** `Init` returns an error wrapping the `ctx`'s error when `ctx` is already done, cancelled or past its deadline, when it is called. Before, only the OTLP/HTTP trace exporter made it fail, and only for a cancelled `ctx`. Call `Init` with a `ctx` that is still live: `context.Background()` is the usual choice.
 - `Options.OTLPSignals` chooses which signals `OTLPEndpoint` exports, such as `[]telemetry.Signal{telemetry.SignalLogs}` to send only logs. Left empty, it keeps all three, so no caller changes. A signal left out gets a noop provider, and its exporter override still turns it on.
 - While `OnError` handles an SDK error, write errors are no longer dropped: a failed write of a log call that `OnError` makes reaches `OnError` once more, and so does a write error on another goroutine. While `OnError` handles a write error, other write errors are still dropped.
 - Document in the README that `Level` also applies to records sent straight through `tel.OTel().LoggerProvider`.

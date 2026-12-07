@@ -6,7 +6,7 @@
 
 `Bar = 1`
 
-`Next ID = 30`
+`Next ID = 31`
 
 ## Renamed
 
@@ -19,6 +19,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 29 | 0.2.0 |  | question | **State the README's scale and horizon: how many programs and how many years the package is built for.** | 1 | 1 | 1 | 1 | 1 | 3 by 2 | 4.8 |
 | 28 | 0.2.0 |  |  | **Fail the gate on a use of a deprecated API, by adding staticcheck to the test image and the compose command.** | 3 | 1 | 1 | 3 | 3 | 2 by 3, code health by 2 | 7.9 |
+| 30 | 0.2.0 |  |  | **Move the release workflow's semver gate into a Python script with tests, so the check that guards a release is itself tested.** | 3 | 1 | 1 | 3 | 2 | code health by 2 | 4.4 |
 | 27 | 0.2.1 |  |  | **Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.** | 1 | 1 | 1 | 1 | 1 | code health by 2 | 5.2 |
 
 ## Details
@@ -30,6 +31,10 @@ Found by the architecture pass of the release review of 0.2.0 (`README.md:9`). T
 ### 28. Fail the gate on a use of a deprecated API, by adding staticcheck to the test image and the compose command.
 
 Found by the architecture pass of the release review of 0.2.0 (`compose.yml:15`). The gate runs gofmt, `go vet` and `go test -race`, so a deprecated OpenTelemetry API is found only when an upgrade fails to compile. staticcheck's SA1019 reports it earlier. Pin staticcheck to a full version in the image. Touches: `Dockerfile`, `compose.yml`.
+
+### 30. Move the release workflow's semver gate into a Python script with tests, so the check that guards a release is itself tested.
+
+Found by the principles pass of the release review of 0.2.0 (`.github/workflows/release.yml:50-108`). The job that computes the next tag and checks that a release only moves the version forward is inline bash that no test runs, and `technical-principles.md` prefers a standalone, tested Python script. Move the check into a script in `release-tooling/`, with tests for a first tag, a patch, minor and major step, and a tag that moves backwards, and call it from the workflow. Touches: `.github/workflows/release.yml`.
 
 ### 27. Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.
 

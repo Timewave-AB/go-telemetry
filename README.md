@@ -478,8 +478,8 @@ Never call these inside library code — they belong in `main`.
 
 - `Init` never waits for the collector, so a collector that is silent, down
   or refusing data doesn't make `Init` fail. An `Init` error means one of
-  three things: invalid `Options`, a `ctx` that is already done (cancelled or
-  past its deadline) when `Init` is called, or a failure in the SDK's own
+  three things: invalid `Options`, a `ctx` that is cancelled or past its
+  deadline before or while `Init` runs, or a failure in the SDK's own
   setup, such as its experimental self-observability
   (`OTEL_GO_X_OBSERVABILITY=true`). Treat it as a startup error and stop.
   After startup, errors go where [OnError](#onerror) says.
@@ -499,7 +499,8 @@ Never call these inside library code — they belong in `main`.
   caller's `ctx`. Safe to call any number of times.
 - `tel.Shutdown(ctx)` flushes and tears down providers under the
   caller's `ctx` — pick a deadline that matches your environment.
-  Calling it again doesn't shut anything down and returns the first call's error.
+  Calling it again doesn't shut anything down and returns the first call's
+  error.
 
 ## Glossary
 

@@ -28,14 +28,14 @@ import (
 )
 
 // Init builds a Telemetry bundle. Init never waits for the collector. An error
-// means invalid Options, a ctx already done (cancelled or past its deadline)
-// when Init is called, or a failure in the SDK's own setup, such as its
-// experimental self-observability (OTEL_GO_X_OBSERVABILITY=true): treat it as
-// a startup error and stop.
+// means invalid Options, a ctx cancelled or past its deadline before or while
+// Init runs, or a failure in the SDK's own setup, such as its experimental
+// self-observability (OTEL_GO_X_OBSERVABILITY=true): treat it as a startup
+// error and stop.
 //
 // Errors after startup go to Options.OnError where it is set, as the README's
-// "OnError" section says. Init sets an OTel global only
-// when OnError is set. With
+// "OnError" section says. Init sets an OTel global only when OnError is set.
+// With
 // OTEL_GO_X_OBSERVABILITY=true the SDK also reads the global meter provider.
 //
 // Call (*Telemetry).Shutdown to flush exporters; it is idempotent and
@@ -219,10 +219,10 @@ type startedProviders struct {
 
 // startProviders starts an SDK provider for each signal that is on. Where one
 // fails to start, it shuts down those already started, and returns the start
-// error alone, since a failed shutdown of a half-started set tells the caller
-// nothing more. The
-// shutdown ignores ctx's cancellation, since the failure is often that ctx
-// being cancelled, and a provider shut down with a cancelled ctx stops nothing.
+// error alone, since a failed shutdown of a half-started set doesn't tell the
+// caller anything more. The shutdown ignores ctx's cancellation: ctx may have
+// been cancelled while Init ran, and a provider shut down with a cancelled ctx
+// doesn't stop anything.
 func startProviders(ctx context.Context, s settings, res *resource.Resource) (startedProviders, error) {
 	sp := startedProviders{
 		logger: logsnoop.NewLoggerProvider(),

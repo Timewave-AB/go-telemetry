@@ -20,7 +20,11 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
-// Init builds a Telemetry bundle. Init never reads or writes OTel globals
+// Init builds a Telemetry bundle. It never contacts the collector and returns
+// an error only for invalid Options, so treat an error as a configuration
+// error. Faults after startup go to Options.OnError.
+//
+// Init never reads or writes OTel globals
 // unless Options.OnError is set (in which case otel.SetErrorHandler is
 // installed so SDK errors reach the caller). The SDK has one such handler per
 // process, so the last Init that sets OnError gets every bundle's SDK errors.

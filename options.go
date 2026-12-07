@@ -31,36 +31,22 @@ func (t Transport) String() string {
 	}
 }
 
+// Options.OTLPSignals is a list, not a bit set or one boolean per signal: a
+// panel of readers from the README's audience, writing and reading each
+// spelling, put the list first or second and the booleans last, all three.
+
 // Signal names one of the three OpenTelemetry signals, for Options.OTLPSignals.
 // The zero value is not a signal, so Init refuses it.
-//
-// A list of signals, not a bit set or one boolean per signal, because a panel
-// of readers from the README's audience wrote and read it right most often.
 type Signal int
 
+// The three signals.
 const (
-	_ Signal = iota // the zero value, which is not a signal
+	_ Signal = iota
 
-	// SignalLogs is the log records.
 	SignalLogs
-	// SignalTraces is the spans.
 	SignalTraces
-	// SignalMetrics is the metrics.
 	SignalMetrics
 )
-
-func (s Signal) String() string {
-	switch s {
-	case SignalLogs:
-		return "logs"
-	case SignalTraces:
-		return "traces"
-	case SignalMetrics:
-		return "metrics"
-	default:
-		return "unknown"
-	}
-}
 
 // Options configures Init. Only ServiceName is required. OTLPEndpoint being
 // empty disables OTLP entirely — logs still reach LogHandlers, traces and

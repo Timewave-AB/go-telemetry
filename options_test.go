@@ -67,14 +67,12 @@ func TestExporterEndpoint(t *testing.T) {
 }
 
 func TestSignalsOn(t *testing.T) {
-	// The zero OTLPSignals keeps all three, and the exporter overrides turn on
-	// their own signal whatever OTLPSignals says.
 	cases := []struct {
 		name string
 		opts Options
 		want signals
 	}{
-		{"no endpoint exports nothing", Options{}, signals{}},
+		{"no endpoint, no signal", Options{}, signals{}},
 		{"an endpoint exports all three", Options{OTLPEndpoint: "c"}, signals{logs: true, traces: true, metrics: true}},
 		{"an empty list exports all three", Options{OTLPEndpoint: "c", OTLPSignals: []Signal{}}, signals{logs: true, traces: true, metrics: true}},
 		{"logs only", Options{OTLPEndpoint: "c", OTLPSignals: []Signal{SignalLogs}}, signals{logs: true}},

@@ -208,12 +208,11 @@ jobs.Add(ctx, 1)
   is filled in automatically.
 - `OTLPSignals` lists the signals `OTLPEndpoint` exports, from
   `SignalLogs`, `SignalTraces` and `SignalMetrics`. Empty, the default,
-  means all three, so a program that leaves it out changes nothing. A
-  signal left out gets a noop provider, as when `OTLPEndpoint` is empty,
-  and its exporter override still turns it on. `Init` returns an error for
-  a value that isn't one of the three. With an empty `OTLPEndpoint` it has no
-  effect. A program that has only logs sets
-  `OTLPSignals: []telemetry.Signal{telemetry.SignalLogs}`.
+  means all three, so a program that leaves it out keeps exporting all
+  three. A signal left out gets a noop provider, as when `OTLPEndpoint` is
+  empty, and its exporter override still turns it on. An empty
+  `OTLPEndpoint` disables OTLP whatever `OTLPSignals` holds. `Init` returns
+  an error for a value that isn't one of the three, even then.
 - Setting a per-signal exporter override enables that signal even when
   `OTLPEndpoint` is empty.
 - When `Init` can't detect a resource attribute, such as `process.owner` for
@@ -285,7 +284,8 @@ tel, err := telemetry.Init(ctx, telemetry.Options{
 
 - A non-empty list replaces the stdout default: nothing is written to stdout
   unless a handler in the list writes there.
-- The OTLP export is not in the list. It stays on whenever `OTLPEndpoint` or
+- The OTLP export is not in the list. It stays on whenever logs are exported:
+  `OTLPEndpoint` exports them, unless `OTLPSignals` leaves them out, or
   `LogExporter` is set.
 - A record below `Level` reaches no handler. At or above `Level`, a handler's
   own `Enabled` still decides.
@@ -328,7 +328,7 @@ looks the same in every program that uses the format.
   so don't let untrusted input choose a key.
 - A record carries `span_id` and `trace_id` when its `ctx` holds a valid
   span: it is logged through a `SpanLogger` while traces are on
-  (`OTLPEndpoint` or `TraceExporter` is set), or through a `...Context`
+  (`OTLPEndpoint` exports them, or `TraceExporter` is set), or through a `...Context`
   method with a `ctx` that holds a span. Both stand in sorted place among
   the attributes, without a group prefix. A `tel.Logger.Info` call carries
   neither, since it has no `ctx`.
@@ -450,11 +450,12 @@ Never call these inside library code — they belong in `main`.
   (by default stdout);
   traces/metrics use noop providers. No exporters are created, no
   goroutines started.
-- `OTLPEndpoint != ""` (or any per-signal exporter override): logs fan
-  out to `LogHandlers` **and** the configured exporter; a downstream failure
-  on one record does not suppress the other outputs for that record.
-  `OTLPSignals` narrows `OTLPEndpoint` to the signals it lists; a signal
-  left out uses a noop provider.
+- A signal is on when `OTLPEndpoint` exports it, which is all three unless
+  `OTLPSignals` lists some, or when its exporter override is set. A signal
+  that is off uses a noop provider.
+- With logs on, logs fan out to `LogHandlers` **and** the configured
+  exporter; a downstream failure on one record does not suppress the other
+  outputs for that record.
 - `Level` gates every output: a record below it is neither printed nor
   exported, so a stricter `Level` (say `error`) reduces collector ingest.
 - `tel.Flush(ctx)` runs `ForceFlush` on all enabled providers under the

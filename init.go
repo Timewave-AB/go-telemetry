@@ -129,10 +129,8 @@ type signals struct {
 	logs, traces, metrics bool
 }
 
-// signalsOn decides which signals are exported: OTLPEndpoint turns on those
-// OTLPSignals lists, or all three where it is empty, and a signal's exporter
-// override turns on that one alone, so a test can enable a single signal
-// without a collector.
+// signalsOn decides which signals are exported. An exporter override turns on
+// its own signal without a collector, so a test can enable one signal.
 func signalsOn(opts Options) signals {
 	viaEndpoint := func(s Signal) bool {
 		return opts.OTLPEndpoint != "" && (len(opts.OTLPSignals) == 0 || slices.Contains(opts.OTLPSignals, s))

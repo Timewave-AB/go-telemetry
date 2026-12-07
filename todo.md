@@ -19,7 +19,6 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 26 | 0.2.0 |  |  | **State in the README that `Init` never contacts the collector and returns an error only for invalid `Options`.** | 1 | 1 | 1 | 1 | 1 | 3 by 3 | 7.2 |
 | 24 | 0.2.0 |  |  | **Let a caller choose which signals `OTLPEndpoint` exports, so a program can send only its logs to a collector.** | 2 | 2 | 2 | 4 | 3 | 1 by 4 | 6.3 |
-| 25 | 0.2.0 |  |  | **Export `ParseLevel`, so a program can check a level name at startup by the same rules as `Init`.** | 1 | 1 | 1 | 1 | 2 | 1 by 2 | 4.2 |
 
 ## Details
 
@@ -47,16 +46,3 @@ Touches:
 - `README.md`: `### Configuration`, `## Behavioural contract`
 - `api_test.go`: `TestPublicAPISurface` (small)
 - `options_test.go`
-
-### 25. Export `ParseLevel`, so a program can check a level name at startup by the same rules as `Init`.
-
-A program that reads the level from its environment wants to stop at startup with a message naming its own variable, such as `LOG_LEVEL`. Today it can only copy the five names. queue-worker does, and files-handler's copy already differs: it accepts `trace`, `notice`, `critical`, `alert` and `emergency`, which `Init` refuses.
-
-Export the parser `Init` uses as `ParseLevel(name string) (slog.Level, error)`, with the same rules: any letter case, `warning` for `warn`, empty for `info`. `Init` keeps calling it, so the two can't drift.
-
-Touches:
-- `level.go`: `parseLogLevel`
-- `init.go`: `validate` (small)
-- `README.md`: `## Log levels` (small)
-- `api_test.go`: `TestPublicAPISurface` (small)
-- `level_test.go`

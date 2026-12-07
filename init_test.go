@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"runtime/debug"
@@ -158,43 +157,49 @@ func discardLogs() []slog.Handler {
 	return []slog.Handler{NewTextHandler(io.Discard)}
 }
 
-// The exporters decide whether a cancelled ctx fails Init: only the OTLP/HTTP
-// trace exporter checks it. An OpenTelemetry Go upgrade that changes this
-// fails here, so the documented contract can follow it.
+// Init checks ctx itself, so the rule holds whatever the exporters do with a
+// cancelled ctx.
 func TestInitWithACancelledCtx(t *testing.T) {
+	collector := func(transport Transport, signal Signal) func(*Options) {
+		return func(o *Options) {
+			o.OTLPEndpoint = "localhost"
+			o.OTLPInsecure = true
+			o.Transport = transport
+			o.OTLPSignals = []Signal{signal}
+		}
+	}
 	cases := []struct {
-		transport Transport
-		signal    Signal
-		wantErr   bool
+		name string
+		set  func(*Options)
 	}{
-		{TransportHTTP, SignalLogs, false},
-		{TransportHTTP, SignalTraces, true},
-		{TransportHTTP, SignalMetrics, false},
-		{TransportGRPC, SignalLogs, false},
-		{TransportGRPC, SignalTraces, false},
-		{TransportGRPC, SignalMetrics, false},
+		{"no export", func(*Options) {}},
+		{"http logs", collector(TransportHTTP, SignalLogs)},
+		{"http traces", collector(TransportHTTP, SignalTraces)},
+		{"http metrics", collector(TransportHTTP, SignalMetrics)},
+		{"grpc logs", collector(TransportGRPC, SignalLogs)},
+		{"grpc traces", collector(TransportGRPC, SignalTraces)},
+		{"grpc metrics", collector(TransportGRPC, SignalMetrics)},
+		{"a TraceExporter override", func(o *Options) { o.TraceExporter = noopSpanExporter{} }},
+		{"a TraceExporter override under http", func(o *Options) {
+			collector(TransportHTTP, SignalTraces)(o)
+			o.TraceExporter = noopSpanExporter{}
+		}},
 	}
 	for _, c := range cases {
-		t.Run(fmt.Sprintf("%v %d", c.transport, c.signal), func(t *testing.T) {
+		t.Run(c.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			opts := baseOpts()
 			opts.LogHandlers = discardLogs()
-			opts.OTLPEndpoint = "localhost"
-			opts.OTLPInsecure = true
-			opts.Transport = c.transport
-			opts.OTLPSignals = []Signal{c.signal}
+			c.set(&opts)
 
 			tel, err := Init(ctx, opts)
 			if tel != nil {
-				_ = tel.Shutdown(ctx)
+				_ = tel.Shutdown(context.Background())
+				t.Errorf("Init returned a bundle, want nil")
 			}
-
-			if c.wantErr && !errors.Is(err, context.Canceled) {
+			if !errors.Is(err, context.Canceled) {
 				t.Errorf("Init = %v, want an error that wraps context.Canceled", err)
-			}
-			if !c.wantErr && err != nil {
-				t.Errorf("Init = %v, want no error", err)
 			}
 		})
 	}

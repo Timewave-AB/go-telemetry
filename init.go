@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime/debug"
 	"slices"
+	"time"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
@@ -17,15 +18,17 @@ import (
 	logsnoop "go.opentelemetry.io/otel/log/noop"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 // Init builds a Telemetry bundle. Init never waits for the collector. An error
-// means invalid Options, a failure in the SDK's own setup, such as its
-// experimental self-observability (OTEL_GO_X_OBSERVABILITY=true), or, under
-// TransportHTTP with traces exported, a ctx already cancelled
-// (TestInitWithACancelledCtx): treat it as a startup error and stop.
+// means a ctx already cancelled when Init is called, invalid Options, or a
+// failure in the SDK's own setup, such as its experimental self-observability
+// (OTEL_GO_X_OBSERVABILITY=true): treat it as a startup error and stop.
 //
 // Errors after startup go to Options.OnError. Init sets an OTel global only
 // when OnError is set, as the README's "OnError" section says. With
@@ -42,9 +45,10 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 //
 // The order of its steps:
 //
-//  1. resolve, before anything is started, so a bad option leaves nothing to
-//     shut down. It also decides once which signals are exported, so the
-//     logger provider and the log outputs can't disagree.
+//  1. The ctx check, so a cancelled ctx fails Init whatever the exporters do
+//     with one. Then resolve, before anything is started, so a bad option
+//     leaves nothing to shut down. It also decides once which signals are
+//     exported, so the logger provider and the log outputs can't disagree.
 //  2. The resource, which every provider needs. A failed detector doesn't stop
 //     Init: step 5 warns of it.
 //  3. The providers, before the error handler: where one fails to start, Init
@@ -54,6 +58,9 @@ func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 //     and the reporter.
 //  5. The resource warning, last, since it is logged through the outputs.
 func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...resource.Option) (*Telemetry, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("telemetry: Init's ctx is already done: %w", err)
+	}
 	s, err := resolve(opts)
 	if err != nil {
 		return nil, err
@@ -96,13 +103,22 @@ func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...
 	return tel, nil
 }
 
-// settings is Options after resolve has checked them, with what Init derives
-// from them.
+// settings is what the providers build from: resolve's reading of Options.
+// It leaves out the endpoint, OTLPInsecure, Level and OTLPSignals as written,
+// so gate, on and collector are the only form of each.
 type settings struct {
-	Options
-	gate      levelGate
-	on        signals
-	collector *url.URL // nil when OTLPEndpoint is empty
+	gate levelGate
+	on   signals
+	// collector is nil when no collector is set. Its scheme decides TLS. A
+	// signal that is on has a collector or its exporter override.
+	collector *url.URL
+
+	transport            Transport
+	traceSampleRatio     float64
+	metricExportInterval time.Duration
+	logExporter          sdklog.Exporter
+	traceExporter        sdktrace.SpanExporter
+	metricExporter       sdkmetric.Exporter
 }
 
 // resolve rejects invalid options, and derives the settings Init builds from.
@@ -138,7 +154,17 @@ func resolve(opts Options) (settings, error) {
 	if err != nil {
 		return settings{}, err
 	}
-	return settings{Options: opts, gate: levelGate(level), on: signalsOn(opts), collector: collector}, nil
+	return settings{
+		gate:                 levelGate(level),
+		on:                   signalsOn(opts, collector != nil),
+		collector:            collector,
+		transport:            opts.Transport,
+		traceSampleRatio:     opts.TraceSampleRatio,
+		metricExportInterval: opts.MetricExportInterval,
+		logExporter:          opts.LogExporter,
+		traceExporter:        opts.TraceExporter,
+		metricExporter:       opts.MetricExporter,
+	}, nil
 }
 
 // signals says which of the three signals are exported.
@@ -148,9 +174,9 @@ type signals struct {
 
 // signalsOn decides which signals are exported. An exporter override turns on
 // its own signal without a collector, so a test can enable one signal.
-func signalsOn(opts Options) signals {
+func signalsOn(opts Options, hasCollector bool) signals {
 	viaEndpoint := func(s Signal) bool {
-		return opts.OTLPEndpoint != "" && (len(opts.OTLPSignals) == 0 || slices.Contains(opts.OTLPSignals, s))
+		return hasCollector && (len(opts.OTLPSignals) == 0 || slices.Contains(opts.OTLPSignals, s))
 	}
 	return signals{
 		logs:    viaEndpoint(SignalLogs) || opts.LogExporter != nil,

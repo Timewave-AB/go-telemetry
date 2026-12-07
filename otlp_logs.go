@@ -50,10 +50,10 @@ func (p levelProcessor) OnEmit(ctx context.Context, record *sdklog.Record) error
 }
 
 func newLogExporter(ctx context.Context, s settings) (sdklog.Exporter, error) {
-	if s.LogExporter != nil {
-		return s.LogExporter, nil
+	if s.logExporter != nil {
+		return s.logExporter, nil
 	}
-	if s.Transport == TransportHTTP {
+	if s.transport == TransportHTTP {
 		return otlploghttp.New(ctx, exporterOptions(s, "/v1/logs", otlploghttp.WithEndpointURL, otlploghttp.WithTLSClientConfig(nil))...)
 	}
 	return otlploggrpc.New(ctx, exporterOptions(s, "/v1/logs", otlploggrpc.WithEndpointURL, otlploggrpc.WithTLSCredentials(insecure.NewCredentials()))...)

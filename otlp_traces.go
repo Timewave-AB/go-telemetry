@@ -20,15 +20,15 @@ func newTracerProvider(ctx context.Context, s settings, res *resource.Resource) 
 		// the span and drops it when the queue is full.
 		sdktrace.WithBatcher(exp),
 		sdktrace.WithResource(res),
-		sdktrace.WithSampler(sampler(s.TraceSampleRatio)),
+		sdktrace.WithSampler(sampler(s.traceSampleRatio)),
 	), nil
 }
 
 func newTraceExporter(ctx context.Context, s settings) (sdktrace.SpanExporter, error) {
-	if s.TraceExporter != nil {
-		return s.TraceExporter, nil
+	if s.traceExporter != nil {
+		return s.traceExporter, nil
 	}
-	if s.Transport == TransportHTTP {
+	if s.transport == TransportHTTP {
 		return otlptracehttp.New(ctx, exporterOptions(s, "/v1/traces", otlptracehttp.WithEndpointURL, otlptracehttp.WithTLSClientConfig(nil))...)
 	}
 	return otlptracegrpc.New(ctx, exporterOptions(s, "/v1/traces", otlptracegrpc.WithEndpointURL, otlptracegrpc.WithTLSCredentials(insecure.NewCredentials()))...)

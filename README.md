@@ -490,11 +490,10 @@ Never call these inside library code — they belong in `main`.
 
 - `Init` never waits for the collector, so a collector that is silent, down
   or refusing data doesn't make `Init` fail. An `Init` error means invalid
-  `Options`, a failure in the SDK's own setup, such as its experimental
-  self-observability (`OTEL_GO_X_OBSERVABILITY=true`), or, under
-  `TransportHTTP` with traces exported, a `ctx` already cancelled: treat it
-  as a startup error and stop. Under gRPC, and for logs and metrics, `Init`
-  ignores a cancelled `ctx`. After startup, errors go where
+  `Options` or a failure in the SDK's own setup, such as its experimental
+  self-observability (`OTEL_GO_X_OBSERVABILITY=true`): treat it as a startup
+  error and stop. `Init` also fails with the `ctx`'s error if `ctx` is
+  already cancelled when it is called. After startup, errors go where
   [OnError](#onerror) says.
 - `OTLPEndpoint == ""` and no exporter overrides: logs go to `LogHandlers`
   (by default stdout);

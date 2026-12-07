@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -51,11 +52,11 @@ func TestExporterEndpoint(t *testing.T) {
 		name string
 		opts Options
 		path string
-		want string
+		want []string
 	}{
-		{"TLS unless OTLPInsecure", Options{OTLPEndpoint: "collector"}, "/v1/traces", "https://collector:4317/v1/traces"},
-		{"no TLS with OTLPInsecure", Options{OTLPEndpoint: "collector:4318", OTLPInsecure: true, Transport: TransportHTTP}, "/v1/logs", "http://collector:4318/v1/logs"},
-		{"an IPv6 host keeps its brackets", Options{OTLPEndpoint: "::1"}, "/v1/metrics", "https://[::1]:4317/v1/metrics"},
+		{"TLS unless OTLPInsecure", Options{OTLPEndpoint: "collector"}, "/v1/traces", []string{"https://collector:4317/v1/traces"}},
+		{"no TLS with OTLPInsecure", Options{OTLPEndpoint: "collector:4318", OTLPInsecure: true, Transport: TransportHTTP}, "/v1/logs", []string{"http://collector:4318/v1/logs", "no TLS"}},
+		{"an IPv6 host keeps its brackets", Options{OTLPEndpoint: "::1"}, "/v1/metrics", []string{"https://[::1]:4317/v1/metrics"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -63,9 +64,9 @@ func TestExporterEndpoint(t *testing.T) {
 			if err != nil {
 				t.Fatalf("collectorURL: %v", err)
 			}
-			s := settings{Options: c.opts, collector: collector}
-			if got := exporterOptions(s, c.path, func(url string) string { return url }, "no TLS")[0]; got != c.want {
-				t.Errorf("exporter endpoint = %q, want %q", got, c.want)
+			s := settings{collector: collector}
+			if got := exporterOptions(s, c.path, func(url string) string { return url }, "no TLS"); !slices.Equal(got, c.want) {
+				t.Errorf("exporter options = %q, want %q", got, c.want)
 			}
 		})
 	}
@@ -89,7 +90,11 @@ func TestSignalsOn(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := signalsOn(c.opts); got != c.want {
+			collector, err := collectorURL(c.opts)
+			if err != nil {
+				t.Fatalf("collectorURL: %v", err)
+			}
+			if got := signalsOn(c.opts, collector != nil); got != c.want {
 				t.Errorf("signalsOn = %+v, want %+v", got, c.want)
 			}
 		})

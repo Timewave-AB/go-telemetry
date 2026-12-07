@@ -227,3 +227,36 @@ Read most (opens and searches):
 - `README.md` 2
 - `internal/core/bundle.go` 2
 - `internal/core/level.go` 2
+
+## Reading cost, chunk d64d4c946867, finished 2026-12-04T02:15:55Z
+
+66701 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `run-tests.sh` 1
+
+## Reading cost, chunk 604ef90a5482, finished 2026-12-04T02:40:20Z
+
+143345 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `telemetry.go` 5
+- `api_test.go` 4
+- `README.md` 3
+- `compose.yml` 3
+- `run-tests.sh` 3
+- `AGENTS.md` 2
+- `CHANGELOG.md` 2
+- `bench_test.go` 2
+- `docs/score-anchors.md` 2
+- `handler_json.go` 1
+
+## Reading cost, chunk 3255fb317ae1, finished 2026-12-04T10:19:50Z
+
+77451 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `run-tests.sh` 1

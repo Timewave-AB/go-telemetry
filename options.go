@@ -31,6 +31,35 @@ func (t Transport) String() string {
 	}
 }
 
+// Signal names one of the three OpenTelemetry signals, for Options.OTLPSignals.
+// The zero value is not a signal, so Init refuses it.
+//
+// A list of signals, not a bit set or one boolean per signal, because a panel
+// of readers from the README's audience wrote and read it right most often.
+type Signal int
+
+const (
+	// SignalLogs is the log records.
+	SignalLogs Signal = iota + 1
+	// SignalTraces is the spans.
+	SignalTraces
+	// SignalMetrics is the metrics.
+	SignalMetrics
+)
+
+func (s Signal) String() string {
+	switch s {
+	case SignalLogs:
+		return "logs"
+	case SignalTraces:
+		return "traces"
+	case SignalMetrics:
+		return "metrics"
+	default:
+		return "unknown"
+	}
+}
+
 // Options configures Init. Only ServiceName is required. OTLPEndpoint being
 // empty disables OTLP entirely — logs still reach LogHandlers, traces and
 // metrics fall through to noop providers. A per-signal exporter override
@@ -101,6 +130,14 @@ type Options struct {
 	// localhost or in the same pod usually expects. The zero value uses TLS,
 	// so that an Options that leaves this out is safe.
 	OTLPInsecure bool
+
+	// OTLPSignals lists the signals OTLPEndpoint exports, such as
+	// []Signal{SignalLogs} to send only logs. Empty means all three. A signal
+	// left out gets a noop provider, as when OTLPEndpoint is empty, and its
+	// exporter override (LogExporter, TraceExporter or MetricExporter) still
+	// turns it on. With an empty OTLPEndpoint it has no effect. Init returns
+	// an error for a value that isn't one of the Signal constants.
+	OTLPSignals []Signal
 
 	// ServiceName is required.
 	ServiceName string

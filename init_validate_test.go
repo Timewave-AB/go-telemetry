@@ -165,3 +165,16 @@ func TestInitAcceptsOrdinaryOTLPEndpoints(t *testing.T) {
 		})
 	}
 }
+
+func TestInitRejectsUnknownSignal(t *testing.T) {
+	opts := baseOpts()
+	opts.OTLPEndpoint = "collector"
+	opts.OTLPSignals = []Signal{SignalLogs, Signal(0)}
+	_, err := Init(context.Background(), opts)
+	if err == nil {
+		t.Fatal("expected an error for an unknown Signal")
+	}
+	if !strings.Contains(err.Error(), "OTLPSignals[1]") {
+		t.Errorf("error %q does not name OTLPSignals[1]", err)
+	}
+}

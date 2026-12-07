@@ -112,6 +112,11 @@ func validate(opts Options) (levelGate, error) {
 	if opts.MetricExportInterval < 0 {
 		return 0, fmt.Errorf("telemetry: MetricExportInterval %v is negative; use zero for the SDK's default", opts.MetricExportInterval)
 	}
+	for i, s := range opts.OTLPSignals {
+		if s < SignalLogs || s > SignalMetrics {
+			return 0, fmt.Errorf("telemetry: OTLPSignals[%d] is not one of SignalLogs, SignalTraces or SignalMetrics", i)
+		}
+	}
 	if err := validateOTLPEndpoint(opts); err != nil {
 		return 0, err
 	}
@@ -124,15 +129,18 @@ type signals struct {
 	logs, traces, metrics bool
 }
 
-// signalsOn decides which signals are exported: OTLPEndpoint turns on all
-// three, and a signal's exporter override turns on that one alone, so a
-// test can enable a single signal without a collector.
+// signalsOn decides which signals are exported: OTLPEndpoint turns on those
+// OTLPSignals lists, or all three where it is empty, and a signal's exporter
+// override turns on that one alone, so a test can enable a single signal
+// without a collector.
 func signalsOn(opts Options) signals {
-	all := opts.OTLPEndpoint != ""
+	viaEndpoint := func(s Signal) bool {
+		return opts.OTLPEndpoint != "" && (len(opts.OTLPSignals) == 0 || slices.Contains(opts.OTLPSignals, s))
+	}
 	return signals{
-		logs:    all || opts.LogExporter != nil,
-		traces:  all || opts.TraceExporter != nil,
-		metrics: all || opts.MetricExporter != nil,
+		logs:    viaEndpoint(SignalLogs) || opts.LogExporter != nil,
+		traces:  viaEndpoint(SignalTraces) || opts.TraceExporter != nil,
+		metrics: viaEndpoint(SignalMetrics) || opts.MetricExporter != nil,
 	}
 }
 

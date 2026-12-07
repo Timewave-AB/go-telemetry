@@ -31,9 +31,11 @@ func (t Transport) String() string {
 	}
 }
 
-// Options.OTLPSignals is a list, not a bit set or one boolean per signal: a
-// panel of readers from the README's audience, writing and reading each
-// spelling, put the list first or second and the booleans last, all three.
+// Options.OTLPSignals is a list, not a bit set or one boolean per signal. Three
+// readers from the README's audience wrote and read all three spellings. Two
+// ranked the list first, for needing no operator, and one the bit set first,
+// for the idiom of log.Lshortfile | log.LstdFlags. All three ranked the booleans
+// last, for their double negatives.
 
 // Signal names one of the three OpenTelemetry signals, for Options.OTLPSignals.
 // The zero value is not a signal, so Init refuses it.
@@ -123,8 +125,9 @@ type Options struct {
 	// []Signal{SignalLogs} to send only logs. Empty means all three. A signal
 	// left out gets a noop provider, as when OTLPEndpoint is empty, and its
 	// exporter override (LogExporter, TraceExporter or MetricExporter) still
-	// turns it on. With an empty OTLPEndpoint it has no effect. Init returns
-	// an error for a value that isn't one of the Signal constants.
+	// turns it on. An empty OTLPEndpoint disables OTLP whatever OTLPSignals
+	// holds. Init returns an error for a value that isn't one of the Signal
+	// constants, even then.
 	OTLPSignals []Signal
 
 	// ServiceName is required.

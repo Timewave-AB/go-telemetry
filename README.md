@@ -33,22 +33,6 @@ describes, on the fixed built-in log formats, and on semver: a change
 that breaks a caller ships only in a major release, or in a minor one
 before 1.0.0.
 
-## Glossary
-
-- **bundle**: the `*Telemetry` that `Init` returns, with its `Logger`,
-  `Tracer` and `Meter`.
-- **signal**: logs, traces or metrics, named by a `Signal` constant.
-- **collector**: the OTLP receiver at `OTLPEndpoint`.
-- **OTLP export**: sending a signal to the collector, or to an exporter
-  override.
-- **exporter override**: `LogExporter`, `TraceExporter` or `MetricExporter`,
-  which replaces a signal's OTLP exporter.
-- **log output**: a place every log call writes to: each handler in
-  `LogHandlers`, and the OTLP export of logs when it is on.
-- **handler**: a `slog.Handler` in `LogHandlers`, one log output.
-- **built-in format**: plain text or JSON, from `NewTextHandler` or
-  `NewJSONHandler`.
-
 ## Install
 
 ```sh
@@ -245,10 +229,10 @@ jobs.Add(ctx, 1)
   batch;
 - a failed write of a log output.
 
-Without `OnError`, a write error is dropped. An SDK error then goes to
+Without `OnError`, a write error is dropped, and an SDK error goes to
 OpenTelemetry's own error handler, which by default prints it to stderr
-through Go's `log` package. `Flush` and `Shutdown` may also return an export
-error.
+through Go's `log` package. With or without `OnError`, `Flush` and `Shutdown`
+may also return an export error.
 
 - `OnError` must be safe for concurrent calls. A write error calls it on the
   goroutine that logged, before the log call returns. An SDK error calls it
@@ -257,15 +241,19 @@ error.
   one OpenTelemetry global `Init` ever sets. OpenTelemetry has one error
   handler per process, so when several `Init` calls set `OnError`, the last
   one receives the SDK errors of them all.
-- `OnError` may log through the same bundle. While it handles a write error,
-  the write errors of other log calls, on any goroutine, are dropped, so a
-  failing output can't call it without end. While it handles an SDK error,
-  nothing is dropped: a failed write of its own log call reaches `OnError`
-  once more.
+- `OnError` may log through the same bundle, with two limits:
+  - While it handles a write error, the write errors of other log calls, on
+    any goroutine, are dropped, so a failing output can't call it without
+    end.
+  - While it handles an SDK error, a write error of its own log call reaches
+    `OnError` again, inside the first call and on the same goroutine, so don't
+    hold a lock across a log call. A record it logs about a failed OTLP export
+    joins the next export, and if that one fails too, `OnError` runs again:
+    log only what you can bear to see repeated while the collector is down.
 - `OnError` must not end a span of a provider you built with a simple span
-  processor (`sdktrace.WithSyncer`). When that export fails, `OnError` runs
-  on the goroutine that ended the span, while the processor holds its export
-  lock, so ending another span of it there deadlocks.
+  processor (`sdktrace.WithSyncer`). When the span's export fails, `OnError`
+  runs on the goroutine that ended the span, while the processor holds its
+  export lock, so ending another span of that provider there deadlocks.
 
 ### Environment variables
 
@@ -330,7 +318,7 @@ tel, err := telemetry.Init(ctx, telemetry.Options{
 - A record below `Level` reaches no handler. At or above `Level`, a handler's
   own `Enabled` still decides.
 - One handler failing doesn't stop the others. Its error reaches
-  [`OnError`](#onerror).
+  [`OnError`](#onerror) where that is set, and is otherwise dropped.
 - Your own handler receives the `ctx` of the log call. Read the span from it
   with `trace.SpanContextFromContext` to write trace IDs.
 - `slog.NewJSONHandler` and `slog.NewTextHandler` work as handlers of your
@@ -489,12 +477,12 @@ Never call these inside library code — they belong in `main`.
 ## Behavioural contract
 
 - `Init` never waits for the collector, so a collector that is silent, down
-  or refusing data doesn't make `Init` fail. An `Init` error means invalid
-  `Options` or a failure in the SDK's own setup, such as its experimental
-  self-observability (`OTEL_GO_X_OBSERVABILITY=true`): treat it as a startup
-  error and stop. `Init` also fails with the `ctx`'s error if `ctx` is
-  already done, cancelled or past its deadline, when it is called. After startup, errors go where
-  [OnError](#onerror) says.
+  or refusing data doesn't make `Init` fail. An `Init` error means one of
+  three things: invalid `Options`, a `ctx` that is already done (cancelled or
+  past its deadline) when `Init` is called, or a failure in the SDK's own
+  setup, such as its experimental self-observability
+  (`OTEL_GO_X_OBSERVABILITY=true`). Treat it as a startup error and stop.
+  After startup, errors go where [OnError](#onerror) says.
 - `OTLPEndpoint == ""` and no exporter overrides: logs go to `LogHandlers`
   (by default stdout);
   traces/metrics use noop providers. No exporters are created, no
@@ -512,6 +500,24 @@ Never call these inside library code — they belong in `main`.
 - `tel.Shutdown(ctx)` flushes and tears down providers under the
   caller's `ctx` — pick a deadline that matches your environment.
   Calling it again doesn't shut anything down and returns the first call's error.
+
+## Glossary
+
+- **built-in format**: plain text or JSON, from `NewTextHandler` or
+  `NewJSONHandler`.
+- **bundle**: the `*Telemetry` that `Init` returns, with its `Logger`,
+  `Tracer` and `Meter`.
+- **collector**: the OTLP receiver at `OTLPEndpoint`.
+- **exporter override**: `LogExporter`, `TraceExporter` or `MetricExporter`,
+  which replaces a signal's OTLP exporter.
+- **log handler**: a `slog.Handler` in `LogHandlers`, or the default
+  plain-text one on stdout where `LogHandlers` is empty. Each is one log
+  output.
+- **log output**: a place every log call writes to: each log handler, and the
+  OTLP export of logs when it is on.
+- **OTLP export**: sending a signal to the collector, or to an exporter
+  override.
+- **signal**: logs, traces or metrics, named by a `Signal` constant.
 
 ## Development & testing
 

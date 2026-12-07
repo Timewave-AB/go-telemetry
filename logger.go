@@ -68,7 +68,7 @@ func (l *Logger) ErrorContext(ctx context.Context, msg string, args ...any) {
 
 // emit builds the record as slog.Logger.Log does, except that its source is the
 // caller of the public method that called emit, so a handler with AddSource
-// names the line that logged. Every public method must call it directly.
+// names the line that logged. Every public method of Logger and SpanLogger must call it directly.
 func (l *Logger) emit(ctx context.Context, level slog.Level, msg string, args []any) {
 	if ctx == nil {
 		ctx = context.Background()

@@ -55,13 +55,12 @@ func collectorURL(opts Options) (*url.URL, error) {
 	return u, nil
 }
 
-// exporterOptions returns an exporter's connection options: the collector's
-// URL with path, the signal's OTLP/HTTP path, which gRPC ignores. The URL's
-// scheme turns TLS on or off whatever OTEL_EXPORTER_OTLP_INSECURE or the
-// endpoint variable says. The OTLP exporters read the certificate variables,
-// so for an http URL it also adds noTLS, the exporter's option that clears
-// the TLS config, since a certificate variable would otherwise turn TLS back
-// on.
+// exporterOptions returns an exporter's connection options. The first is the
+// collector's URL with path, the signal's OTLP/HTTP path, which gRPC ignores.
+// The URL's scheme turns TLS on or off, whatever OTEL_EXPORTER_OTLP_INSECURE
+// or the endpoint variable says. For an http URL it also adds noTLS, the
+// exporter's option that clears the TLS config, because the exporters read
+// the certificate variables, and one of them would turn TLS back on.
 func exporterOptions[O any](s settings, path string, endpointURL func(string) O, noTLS O) []O {
 	out := []O{endpointURL(s.collector.JoinPath(path).String())}
 	if s.collector.Scheme == "http" {

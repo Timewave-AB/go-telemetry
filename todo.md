@@ -28,6 +28,9 @@
 
 Found by the architecture pass of the release review of 0.2.0 (`README.md:9`). The goals name no scale or horizon, so a reviewer can't judge whether a design fits them. The human answers, and the answer goes under `## Goals` in the README. Question: how many programs will use this package, and for how many years must its code stay maintainable?
 
+Touches:
+- `README.md`: `## Goals` (small)
+
 ### 28. Fail the gate on a use of a deprecated API, by adding staticcheck to the test image and the compose command.
 
 Found by the architecture pass of the release review of 0.2.0 (`compose.yml:15`). The gate runs gofmt, `go vet` and `go test -race`, so a deprecated OpenTelemetry API is found only when an upgrade fails to compile. staticcheck's SA1019 reports it earlier. Pin staticcheck to a full version in the image, and name it in the README's gate description.

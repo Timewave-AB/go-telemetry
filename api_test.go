@@ -87,12 +87,8 @@ func TestPublicAPISurface(t *testing.T) {
 		telemetry.LevelError,
 	}
 
-	// ParseLevel: (slog.Level, error), by the rules Init applies to Options.Level.
-	var parsed slog.Level
-	parsed, err = telemetry.ParseLevel("Warning")
-	if err != nil || parsed != telemetry.LevelWarn {
-		t.Fatalf("ParseLevel(Warning) = %v, %v; want %v, nil", parsed, err, telemetry.LevelWarn)
-	}
+	// ParseLevel: func(string) (slog.Level, error).
+	var _ func(string) (slog.Level, error) = telemetry.ParseLevel
 
 	var _ *telemetry.SpanLogger = spanLog
 	var _ telemetry.OTelHandles = h

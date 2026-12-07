@@ -34,7 +34,7 @@ Found by the architecture pass of the release review of 0.2.0 (`compose.yml:15`)
 
 ### 30. Move the release workflow's semver gate into a Python script with tests, so the check that guards a release is itself tested.
 
-Found by the principles pass of the release review of 0.2.0 (`.github/workflows/release.yml:50-108`). The job that computes the next tag and checks that a release only moves the version forward is inline bash that no test runs, and `technical-principles.md` prefers a standalone, tested Python script. Move the check into a script in `release-tooling/`, with tests for a first tag, a patch, minor and major step, and a tag that moves backwards, and call it from the workflow. Touches: `.github/workflows/release.yml`.
+Found by the principles pass of the release review of 0.2.0 (`.github/workflows/release.yml:50-108`). Three steps of the release job are inline bash that no test runs, and `technical-principles.md` prefers a standalone, tested Python script: computing the next tag from the latest one and the bump, requiring the changelog heading for the new version, and refusing a `**Breaking:**` entry under that heading in a patch release, or in a minor release from v1.0.0. Move the three into a script in `release-tooling/`, with tests that cover a first tag, each bump, a missing heading, and a `**Breaking:**` entry under each bump before and after v1.0.0, and call it from the workflow. Touches: `.github/workflows/release.yml`.
 
 ### 27. Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.
 

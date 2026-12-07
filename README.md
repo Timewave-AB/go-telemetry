@@ -511,7 +511,7 @@ Never call these inside library code — they belong in `main`.
   caller's `ctx`. Safe to call any number of times.
 - `tel.Shutdown(ctx)` flushes and tears down providers under the
   caller's `ctx` — pick a deadline that matches your environment.
-  Calling it again shuts nothing down a second time and returns the first
+  Calling it again doesn't shut anything down a second time and returns the first
   call's error.
 
 ## Development & testing

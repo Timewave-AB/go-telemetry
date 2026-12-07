@@ -18,7 +18,6 @@
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 26 | 0.2.0 |  |  | **State in the README that `Init` never contacts the collector and returns an error only for invalid `Options`.** | 1 | 1 | 1 | 1 | 1 | 3 by 3 | 7.2 |
-| 24 | 0.2.0 |  |  | **Let a caller choose which signals `OTLPEndpoint` exports, so a program can send only its logs to a collector.** | 2 | 2 | 2 | 4 | 3 | 1 by 4 | 6.3 |
 
 ## Details
 
@@ -31,18 +30,3 @@ With the promise in `## Behavioural contract` and on `Init`, a caller treats an 
 Touches:
 - `README.md`: `## Behavioural contract` (small)
 - `init.go`: `Init` (small)
-
-### 24. Let a caller choose which signals `OTLPEndpoint` exports, so a program can send only its logs to a collector.
-
-Today a non-empty `OTLPEndpoint` turns on logs, traces and metrics together. queue-worker wants its logs in the collector but has no traces or metrics. To get that, it builds its own `otlploghttp` exporter, checks the collector's host itself and passes the exporter as `LogExporter`, about 40 lines plus tests. files-handler will need the same when it moves to this package.
-
-Add an option that names the signals `OTLPEndpoint` exports. Its zero value keeps all three, so no caller changes and goal 4 holds: one `Init` still sets up everything by default. A signal left out gets the noop provider, as with an empty `OTLPEndpoint`, and its exporter override still turns it on.
-
-The spelling is new public API that callers write, such as a set like `Signals: telemetry.SignalLogs` or one boolean per signal, so a panel of readers from `## Audience` picks it before it ships. Goal 1's counter-signal counts options against users: two programs need this one.
-
-Touches:
-- `options.go`: `Options`
-- `init.go`: `signalsOn`, `validate` (small)
-- `README.md`: `### Configuration`, `## Behavioural contract`
-- `api_test.go`: `TestPublicAPISurface` (small)
-- `options_test.go`

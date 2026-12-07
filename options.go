@@ -80,7 +80,8 @@ type Options struct {
 	// OnError, if set, receives SDK errors and log write errors, and Init sets
 	// it as OTel's global error handler. It must be safe for concurrent calls,
 	// and must not end a span of a provider built with sdktrace.WithSyncer: that
-	// deadlocks. The README's "OnError" section has the rest.
+	// deadlocks. It must not hold a lock across a log call: a failed write calls
+	// it again on the same goroutine. The README's "OnError" section has the rest.
 	OnError func(error)
 
 	// OTLPEndpoint is the host[:port] of the collector, without a scheme or

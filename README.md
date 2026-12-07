@@ -240,8 +240,10 @@ may also return an export error.
 - Setting `OnError` makes `Init` install it with `otel.SetErrorHandler`, the
   one OpenTelemetry global `Init` ever sets. OpenTelemetry has one error
   handler per process, so when several `Init` calls set `OnError`, the last
-  one receives the SDK errors of them all.
-- `OnError` may log through the same bundle, with two limits:
+  one receives the SDK errors of them all. It can start receiving them before
+  `Init` returns, so it must not use the bundle `Init` returns without
+  checking that it exists.
+- `OnError` may log through the same bundle, with three limits:
   - While it handles a write error, the write errors of other log calls, on
     any goroutine, are dropped, so a failing output can't call it without
     end.
@@ -250,6 +252,10 @@ may also return an export error.
     hold a lock across a log call. A record it logs about a failed OTLP export
     joins the next export, and if that one fails too, `OnError` runs again:
     log only what you can bear to see repeated while the collector is down.
+  - A custom `LogHandlers` entry that exports through
+    `sdklog.NewSimpleProcessor` calls `OnError` again on the logging
+    goroutine when its export fails, and the write-error limit doesn't stop
+    that: `OnError` must not log through that handler.
 - `OnError` must not end a span of a provider you built with a simple span
   processor (`sdktrace.WithSyncer`). When the span's export fails, `OnError`
   runs on the goroutine that ended the span, while the processor holds its
@@ -479,7 +485,7 @@ Never call these inside library code — they belong in `main`.
 - `Init` never waits for the collector, so a collector that is silent, down
   or refusing data doesn't make `Init` fail. An `Init` error means one of
   three things: invalid `Options`, a `ctx` that is cancelled or past its
-  deadline before or while `Init` runs, or a failure in the SDK's own
+  deadline when `Init` is called, or a failure in the SDK's own
   setup, such as its experimental self-observability
   (`OTEL_GO_X_OBSERVABILITY=true`). Treat it as a startup error and stop.
   After startup, errors go where [OnError](#onerror) says.

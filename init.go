@@ -28,8 +28,8 @@ import (
 )
 
 // Init builds a Telemetry bundle. Init never waits for the collector. An error
-// means invalid Options, a ctx cancelled or past its deadline before or while
-// Init runs, or a failure in the SDK's own setup, such as its experimental
+// means invalid Options, a ctx cancelled or past its deadline when Init is
+// called, or a failure in the SDK's own setup, such as its experimental
 // self-observability (OTEL_GO_X_OBSERVABILITY=true): treat it as a startup
 // error and stop.
 //

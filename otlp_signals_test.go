@@ -6,8 +6,7 @@ import (
 	"time"
 )
 
-// Init sends only the signals OTLPSignals names, and a signal left out reaches
-// the collector as nothing at all.
+// A collector receives only the signals OTLPSignals lists.
 func TestOTLPSignalsLimitsWhatReachesTheCollector(t *testing.T) {
 	cases := []struct {
 		name                          string

@@ -493,7 +493,7 @@ Never call these inside library code — they belong in `main`.
   `Options` or a failure in the SDK's own setup, such as its experimental
   self-observability (`OTEL_GO_X_OBSERVABILITY=true`): treat it as a startup
   error and stop. `Init` also fails with the `ctx`'s error if `ctx` is
-  already cancelled when it is called. After startup, errors go where
+  already done, cancelled or past its deadline, when it is called. After startup, errors go where
   [OnError](#onerror) says.
 - `OTLPEndpoint == ""` and no exporter overrides: logs go to `LogHandlers`
   (by default stdout);
@@ -511,7 +511,8 @@ Never call these inside library code — they belong in `main`.
   caller's `ctx`. Safe to call any number of times.
 - `tel.Shutdown(ctx)` flushes and tears down providers under the
   caller's `ctx` — pick a deadline that matches your environment.
-  Calling it twice is a no-op.
+  Calling it again shuts nothing down a second time and returns the first
+  call's error.
 
 ## Development & testing
 

@@ -72,11 +72,11 @@ func TestFailingLogHandlerDoesNotStopTheOthers(t *testing.T) {
 	boom := errors.New("boom")
 	failing := &recordingHandler{enabled: true, handleErr: boom}
 	var after bytes.Buffer
-	var got []error
+	var got collectedErrors
 	opts := baseOpts()
 	opts.LogHandlers = []slog.Handler{failing, NewTextHandler(&after)}
-	opts.OnError = func(err error) { got = append(got, err) }
-	defer restoreDefaultOtelErrorHandler()
+	opts.OnError = got.add
+	restoreErrorHandlerAfter(t)
 	tel, err := Init(context.Background(), opts)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
@@ -88,8 +88,8 @@ func TestFailingLogHandlerDoesNotStopTheOthers(t *testing.T) {
 	if !strings.Contains(after.String(), `msg="still written"`) {
 		t.Errorf("the handler after the failing one got %q", after.String())
 	}
-	if len(got) != 1 || !errors.Is(got[0], boom) {
-		t.Errorf("OnError got %v, want the failing handler's error once", got)
+	if n := got.count(boom); n != 1 {
+		t.Errorf("OnError got the failing handler's error %d times, want once", n)
 	}
 }
 

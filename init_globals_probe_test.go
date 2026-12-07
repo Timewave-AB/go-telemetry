@@ -1,8 +1,7 @@
 package telemetry
 
 import (
-	"fmt"
-	"os"
+	"testing"
 
 	"go.opentelemetry.io/otel"
 	logsapi "go.opentelemetry.io/otel/log"
@@ -20,15 +19,15 @@ func getDefaultLoggerProvider() logsapi.LoggerProvider    { return logsglobal.Ge
 func otelHandle(err error)                                { otel.Handle(err) }
 
 // installMarkerErrorHandler replaces the OTel error handler with one
-// that calls fn. Use restoreDefaultOtelErrorHandler in defer.
+// that calls fn. Call restoreErrorHandlerAfter first.
 func installMarkerErrorHandler(fn func(error)) {
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(fn))
 }
 
-// restoreDefaultOtelErrorHandler reinstates a stderr-writing handler so
-// subsequent tests see the same observable behaviour as a fresh process.
-func restoreDefaultOtelErrorHandler() {
-	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
-		fmt.Fprintln(os.Stderr, err)
-	}))
+// restoreErrorHandlerAfter puts back, when the test ends, the error handler
+// that was installed before it, whoever set it.
+func restoreErrorHandlerAfter(t *testing.T) {
+	t.Helper()
+	previous := otel.GetErrorHandler()
+	t.Cleanup(func() { otel.SetErrorHandler(previous) })
 }

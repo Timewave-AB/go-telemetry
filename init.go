@@ -16,17 +16,19 @@ import (
 	"go.opentelemetry.io/otel"
 	logsapi "go.opentelemetry.io/otel/log"
 	logsnoop "go.opentelemetry.io/otel/log/noop"
+	metricapi "go.opentelemetry.io/otel/metric"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	traceapi "go.opentelemetry.io/otel/trace"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 // Init builds a Telemetry bundle. Init never waits for the collector. An error
-// means a ctx already cancelled when Init is called, invalid Options, or a
+// means a ctx already done (cancelled or past its deadline) when Init is called, invalid Options, or a
 // failure in the SDK's own setup, such as its experimental self-observability
 // (OTEL_GO_X_OBSERVABILITY=true): treat it as a startup error and stop.
 //
@@ -69,29 +71,31 @@ func initWith(ctx context.Context, opts Options, stdout io.Writer, detectors ...
 	version := serviceVersion(opts.ServiceVersion, build, hasBuild)
 	res, resErr := buildResource(ctx, opts.ServiceName, version, detectors...)
 
-	tel := &Telemetry{
-		loggerProvider: logsnoop.NewLoggerProvider(),
-		meterProvider:  metricnoop.NewMeterProvider(),
-		propagator: propagation.NewCompositeTextMapPropagator(
-			propagation.TraceContext{},
-			propagation.Baggage{},
-		),
-		tracerProvider: tracenoop.NewTracerProvider(),
-	}
-	if err := tel.startProviders(ctx, s, res); err != nil {
-		_ = tel.started.shutdown(ctx)
+	sp, err := startProviders(ctx, s, res)
+	if err != nil {
 		return nil, err
 	}
 
-	tel.Meter = tel.meterProvider.Meter(opts.ServiceName)
 	var reporter *errorReporter
 	if opts.OnError != nil {
 		reporter = &errorReporter{onError: opts.OnError}
 		otel.SetErrorHandler(otel.ErrorHandlerFunc(opts.OnError))
 	}
-	local, all := logOutputs(opts, stdout, tel.loggerProvider, s.on.logs)
-	tel.Logger = newLogger(slog.New(&multiHandler{gate: s.gate, handlers: all, reporter: reporter}))
-	tel.Tracer = newTracer(tel.tracerProvider.Tracer(opts.ServiceName), tel.Logger, tel.propagator)
+	local, all := logOutputs(opts, stdout, sp.logger, s.on.logs)
+	logger := newLogger(slog.New(&multiHandler{gate: s.gate, handlers: all, reporter: reporter}))
+	propagator := propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{})
+	tel := &Telemetry{
+		Logger: logger,
+		Tracer: newTracer(sp.tracer.Tracer(opts.ServiceName), logger, propagator),
+		Meter:  sp.meter.Meter(opts.ServiceName),
+
+		loggerProvider: sp.logger,
+		meterProvider:  sp.meter,
+		propagator:     propagator,
+		tracerProvider: sp.tracer,
+
+		started: providers{list: sp.list},
+	}
 
 	// OnError may use the bundle, which the caller doesn't hold yet, so this
 	// record must not call it: it gets no reporter, and goes to the local
@@ -123,28 +127,11 @@ type settings struct {
 
 // resolve rejects invalid options, and derives the settings Init builds from.
 func resolve(opts Options) (settings, error) {
-	if opts.ServiceName == "" {
-		return settings{}, errors.New("telemetry: ServiceName is required")
+	if err := checkNames(opts); err != nil {
+		return settings{}, err
 	}
-	if opts.Transport != TransportGRPC && opts.Transport != TransportHTTP {
-		return settings{}, fmt.Errorf("telemetry: unknown Transport value %d", opts.Transport)
-	}
-	for i, h := range opts.LogHandlers {
-		if h == nil {
-			return settings{}, fmt.Errorf("telemetry: LogHandlers[%d] is nil", i)
-		}
-	}
-	// Written as a negation so NaN, which fails every comparison, is rejected too.
-	if !(opts.TraceSampleRatio >= 0 && opts.TraceSampleRatio <= 1) {
-		return settings{}, fmt.Errorf("telemetry: TraceSampleRatio %v is outside 0 to 1", opts.TraceSampleRatio)
-	}
-	if opts.MetricExportInterval < 0 {
-		return settings{}, fmt.Errorf("telemetry: MetricExportInterval %v is negative; use zero for the SDK's default", opts.MetricExportInterval)
-	}
-	for i, s := range opts.OTLPSignals {
-		if s < SignalLogs || s > SignalMetrics {
-			return settings{}, fmt.Errorf("telemetry: OTLPSignals[%d] is not one of SignalLogs, SignalTraces or SignalMetrics", i)
-		}
+	if err := checkNumbers(opts); err != nil {
+		return settings{}, err
 	}
 	collector, err := collectorURL(opts)
 	if err != nil {
@@ -167,6 +154,40 @@ func resolve(opts Options) (settings, error) {
 	}, nil
 }
 
+// checkNames rejects the options that name something: the service, the
+// transport, the log outputs and the signals.
+func checkNames(opts Options) error {
+	if opts.ServiceName == "" {
+		return errors.New("telemetry: ServiceName is required")
+	}
+	if opts.Transport != TransportGRPC && opts.Transport != TransportHTTP {
+		return fmt.Errorf("telemetry: unknown Transport value %d", opts.Transport)
+	}
+	for i, h := range opts.LogHandlers {
+		if h == nil {
+			return fmt.Errorf("telemetry: LogHandlers[%d] is nil", i)
+		}
+	}
+	for i, s := range opts.OTLPSignals {
+		if s < SignalLogs || s > SignalMetrics {
+			return fmt.Errorf("telemetry: OTLPSignals[%d] is not one of SignalLogs, SignalTraces or SignalMetrics", i)
+		}
+	}
+	return nil
+}
+
+// checkNumbers rejects a sample ratio or an export interval out of range.
+func checkNumbers(opts Options) error {
+	// Written as a negation so NaN, which fails every comparison, is rejected too.
+	if !(opts.TraceSampleRatio >= 0 && opts.TraceSampleRatio <= 1) {
+		return fmt.Errorf("telemetry: TraceSampleRatio %v is outside 0 to 1", opts.TraceSampleRatio)
+	}
+	if opts.MetricExportInterval < 0 {
+		return fmt.Errorf("telemetry: MetricExportInterval %v is negative; use zero for the SDK's default", opts.MetricExportInterval)
+	}
+	return nil
+}
+
 // signals says which of the three signals are exported.
 type signals struct {
 	logs, traces, metrics bool
@@ -185,34 +206,55 @@ func signalsOn(opts Options, hasCollector bool) signals {
 	}
 }
 
-// startProviders replaces the noop provider of each signal that is on with
-// an SDK one. On an error, the caller shuts down those already in t.started.
-func (t *Telemetry) startProviders(ctx context.Context, s settings, res *resource.Resource) error {
+// startedProviders holds the provider of each signal: an SDK one where the
+// signal is on, else a noop one. list holds the SDK ones, in start order.
+type startedProviders struct {
+	logger logsapi.LoggerProvider
+	tracer traceapi.TracerProvider
+	meter  metricapi.MeterProvider
+	list   []sdkProvider
+}
+
+// startProviders starts an SDK provider for each signal that is on. Where one
+// fails to start, it shuts down those already started, and returns the start
+// error alone: a failed shutdown of a half-started set has nothing to add.
+func startProviders(ctx context.Context, s settings, res *resource.Resource) (startedProviders, error) {
+	sp := startedProviders{
+		logger: logsnoop.NewLoggerProvider(),
+		tracer: tracenoop.NewTracerProvider(),
+		meter:  metricnoop.NewMeterProvider(),
+	}
+	var started providers
+	fail := func(signal string, err error) (startedProviders, error) {
+		_ = started.shutdown(ctx)
+		return startedProviders{}, fmt.Errorf("telemetry: %s: %w", signal, err)
+	}
 	if s.on.logs {
 		lp, err := newLoggerProvider(ctx, s, res)
 		if err != nil {
-			return fmt.Errorf("telemetry: logs: %w", err)
+			return fail("logs", err)
 		}
-		t.loggerProvider = lp
-		t.started.add(lp)
+		sp.logger = lp
+		started.add(lp)
 	}
 	if s.on.traces {
 		tp, err := newTracerProvider(ctx, s, res)
 		if err != nil {
-			return fmt.Errorf("telemetry: traces: %w", err)
+			return fail("traces", err)
 		}
-		t.tracerProvider = tp
-		t.started.add(tp)
+		sp.tracer = tp
+		started.add(tp)
 	}
 	if s.on.metrics {
 		mp, err := newMeterProvider(ctx, s, res)
 		if err != nil {
-			return fmt.Errorf("telemetry: metrics: %w", err)
+			return fail("metrics", err)
 		}
-		t.meterProvider = mp
-		t.started.add(mp)
+		sp.meter = mp
+		started.add(mp)
 	}
-	return nil
+	sp.list = started.list
+	return sp, nil
 }
 
 // logOutputs returns two lists of log outputs. local holds opts.LogHandlers,

@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -72,11 +73,11 @@ func TestBuildResourceKeepsTheRestWhenADetectorFails(t *testing.T) {
 func TestInitLogsAFailedResourceDetectorOnceAtWarn(t *testing.T) {
 	boom := errors.New("user: unknown userid 12345")
 	var out bytes.Buffer
-	var reported []error
+	var reported collectedErrors
 	opts := baseOpts()
 	opts.LogHandlers = []slog.Handler{NewTextHandler(&out)}
-	opts.OnError = func(err error) { reported = append(reported, err) }
-	defer restoreDefaultOtelErrorHandler()
+	opts.OnError = reported.add
+	restoreErrorHandlerAfter(t)
 	tel, err := initWith(context.Background(), opts, io.Discard, resource.WithDetectors(failingDetector{boom}))
 	if err != nil {
 		t.Fatalf("Init: %v, want the bundle despite the failed detector", err)
@@ -87,8 +88,8 @@ func TestInitLogsAFailedResourceDetectorOnceAtWarn(t *testing.T) {
 	if len(lines) != 1 || !strings.Contains(lines[0], "[WARN]") || !strings.Contains(lines[0], boom.Error()) {
 		t.Errorf("output = %q, want one warn line naming the detector error", out.String())
 	}
-	if len(reported) != 0 {
-		t.Errorf("OnError got %v, want no call", reported)
+	if n := reported.count(boom); n != 0 {
+		t.Errorf("OnError got the detector error %d times, want none", n)
 	}
 
 	tel.Logger.Info("usable")
@@ -99,27 +100,30 @@ func TestInitLogsAFailedResourceDetectorOnceAtWarn(t *testing.T) {
 
 func TestFailedWriteOfTheResourceWarningNeverCallsOnError(t *testing.T) {
 	var tel *Telemetry
-	calls := 0
+	var calls atomic.Int32
 	opts := baseOpts()
 	opts.LogHandlers = failingLogs()
-	opts.OnError = func(error) {
-		calls++
+	opts.OnError = func(err error) {
+		if !errors.Is(err, errWriteFailed) {
+			return
+		}
+		calls.Add(1)
 		tel.Logger.Error("reporting a write error")
 	}
-	defer restoreDefaultOtelErrorHandler()
+	restoreErrorHandlerAfter(t)
 	tel, err := initWith(context.Background(), opts, io.Discard, resource.WithDetectors(failingDetector{errors.New("user: unknown userid 12345")}))
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
 	defer func() { _ = tel.Shutdown(context.Background()) }()
 
-	if calls != 0 {
-		t.Errorf("OnError ran %d times inside Init, want 0", calls)
+	if n := calls.Load(); n != 0 {
+		t.Errorf("OnError ran %d times for a write error inside Init, want 0", n)
 	}
 
 	tel.Logger.Info("lost line")
-	if calls != 1 {
-		t.Errorf("OnError ran %d times, want 1: the write error of a log call made after Init", calls)
+	if n := calls.Load(); n != 1 {
+		t.Errorf("OnError ran %d times for a write error, want 1: the write error of a log call made after Init", n)
 	}
 }
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Document in the README and on `Init` that `Init` never waits for the collector, so a collector that is silent, down or refusing data does not make it fail. An `Init` error means invalid `Options`, a `ctx` cancelled before or during `Init`, or a failure in the SDK's own setup: treat it as a startup error. The text also says where exporter faults go after startup.
 - `Options.OTLPSignals` chooses which signals `OTLPEndpoint` exports, such as `[]telemetry.Signal{telemetry.SignalLogs}` to send only logs. Left empty, it keeps all three, so no caller changes. A signal left out gets a noop provider, and its exporter override still turns it on.
 - `ParseLevel(name) (slog.Level, error)` is exported. It checks a level name by the rules `Init` applies to `Options.Level`: any letter case, `warning` for `warn`, and empty for `info`, so a program can check a level it reads at startup.
 

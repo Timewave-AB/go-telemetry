@@ -25,9 +25,8 @@ import (
 // the SDK's own setup, such as its experimental self-observability
 // (OTEL_GO_X_OBSERVABILITY=true): treat it as a startup error and stop.
 //
-// After startup, the exporters report their asynchronous faults to
-// Options.OnError when it is set, and Flush and Shutdown return the faults they
-// meet.
+// After startup, an exporter fault reaches Options.OnError when it is set, or
+// Flush or Shutdown returns it, depending on where the SDK meets it.
 //
 // Init itself never reads or writes OTel globals unless Options.OnError is set
 // (in which case otel.SetErrorHandler is installed so SDK errors reach the

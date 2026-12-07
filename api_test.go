@@ -2,6 +2,7 @@ package telemetry_test
 
 import (
 	"context"
+	"log/slog"
 	"reflect"
 	"testing"
 
@@ -19,6 +20,9 @@ func TestPublicAPISurface(t *testing.T) {
 	if got := telemetry.TransportGRPC.String(); got != "grpc" {
 		t.Fatalf("TransportGRPC.String() = %q, want grpc", got)
 	}
+
+	// OTLPSignals takes the Signal constants as a list.
+	_ = telemetry.Options{OTLPSignals: []telemetry.Signal{telemetry.SignalLogs, telemetry.SignalTraces, telemetry.SignalMetrics}}
 
 	// Init returns a usable bundle when OTLP is disabled.
 	tel, err := telemetry.Init(context.Background(), telemetry.Options{
@@ -86,6 +90,9 @@ func TestPublicAPISurface(t *testing.T) {
 		telemetry.LevelError,
 	}
 
+	// ParseLevel: func(string) (slog.Level, error).
+	var _ func(string) (slog.Level, error) = telemetry.ParseLevel
+
 	var _ *telemetry.SpanLogger = spanLog
 	var _ telemetry.OTelHandles = h
 }
@@ -96,6 +103,7 @@ func TestPublicTypesAreDefinedInThisPackage(t *testing.T) {
 		telemetry.Logger{},
 		telemetry.OTelHandles{},
 		telemetry.Options{},
+		telemetry.Signal(0),
 		telemetry.SpanLogger{},
 		telemetry.Telemetry{},
 		telemetry.Tracer{},

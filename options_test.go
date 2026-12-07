@@ -1,6 +1,11 @@
 package telemetry
 
-import "testing"
+import (
+	"context"
+	"testing"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+)
 
 func TestTransportDefaultIsGRPC(t *testing.T) {
 	// Zero value of Options.Transport must be TransportGRPC so the
@@ -60,3 +65,33 @@ func TestExporterEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestSignalsOn(t *testing.T) {
+	cases := []struct {
+		name string
+		opts Options
+		want signals
+	}{
+		{"no endpoint, no signal", Options{}, signals{}},
+		{"an endpoint exports all three", Options{OTLPEndpoint: "c"}, signals{logs: true, traces: true, metrics: true}},
+		{"an empty list exports all three", Options{OTLPEndpoint: "c", OTLPSignals: []Signal{}}, signals{logs: true, traces: true, metrics: true}},
+		{"logs only", Options{OTLPEndpoint: "c", OTLPSignals: []Signal{SignalLogs}}, signals{logs: true}},
+		{"traces only", Options{OTLPEndpoint: "c", OTLPSignals: []Signal{SignalTraces}}, signals{traces: true}},
+		{"logs and metrics", Options{OTLPEndpoint: "c", OTLPSignals: []Signal{SignalLogs, SignalMetrics}}, signals{logs: true, metrics: true}},
+		{"a repeated signal counts once", Options{OTLPEndpoint: "c", OTLPSignals: []Signal{SignalLogs, SignalLogs}}, signals{logs: true}},
+		{"without an endpoint the list has no effect", Options{OTLPSignals: []Signal{SignalLogs}}, signals{}},
+		{"an exporter override turns on a signal the list leaves out", Options{OTLPEndpoint: "c", OTLPSignals: []Signal{SignalLogs}, TraceExporter: noopSpanExporter{}}, signals{logs: true, traces: true}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := signalsOn(c.opts); got != c.want {
+				t.Errorf("signalsOn = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+type noopSpanExporter struct{}
+
+func (noopSpanExporter) ExportSpans(context.Context, []sdktrace.ReadOnlySpan) error { return nil }
+func (noopSpanExporter) Shutdown(context.Context) error                             { return nil }

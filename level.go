@@ -47,8 +47,10 @@ func (g levelGate) passesSeverity(sev logsapi.Severity) bool {
 	return sev == logsapi.SeverityUndefined || sev >= logsapi.Severity(slog.Level(g)+bridgeOffset)
 }
 
-// parseLogLevel maps a case-insensitive name to its level. Empty means info.
-func parseLogLevel(s string) (slog.Level, error) {
+// ParseLevel maps a level name to its level by the rules Init applies to
+// Options.Level: any letter case, "warning" for "warn", and empty for "info".
+// It lets a program check a name of its own, such as one read from LOG_LEVEL.
+func ParseLevel(s string) (slog.Level, error) {
 	switch strings.ToLower(s) {
 	case "error":
 		return LevelError, nil

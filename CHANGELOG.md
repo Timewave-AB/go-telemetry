@@ -6,6 +6,7 @@
 - **Breaking:** `Init` returns an error wrapping the `ctx`'s error when `ctx` is already done, cancelled or past its deadline, when it is called. Before, only the OTLP/HTTP trace exporter made it fail, and only for a cancelled `ctx`. Call `Init` with a `ctx` that is still live: `context.Background()` is the usual choice.
 - `Options.OTLPSignals` chooses which signals `OTLPEndpoint` exports, such as `[]telemetry.Signal{telemetry.SignalLogs}` to send only logs. Left empty, it keeps all three, so no caller changes. A signal left out gets a noop provider, and its exporter override still turns it on.
 - While `OnError` handles an SDK error, write errors are no longer dropped: a failed write of a log call that `OnError` makes reaches `OnError` once more, and so does a write error on another goroutine. While `OnError` handles a write error, other write errors are still dropped.
+- A log record's source, which a handler with `AddSource` prints, is now the line that called `Logger` or `SpanLogger`. Before, it was a line inside the package. `Logger` methods given a nil `ctx` use `context.Background()`, as `slog` does.
 - Document in the README that `Level` also applies to records sent straight through `tel.OTel().LoggerProvider`.
 - `ParseLevel(name) (slog.Level, error)` is exported. It checks a level name by the rules `Init` applies to `Options.Level`: any letter case, `warning` for `warn`, and empty for `info`, so a program can check a level it reads at startup.
 

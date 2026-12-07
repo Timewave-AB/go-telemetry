@@ -74,7 +74,7 @@ func (t *Telemetry) Flush(ctx context.Context) error {
 // Shutdown flushes exporters and tears down providers. Honours the
 // caller's ctx — pick the deadline that matches your environment (a few
 // seconds for a sidecar, longer for k8s preStop). Safe to call multiple
-// times; a later call shuts nothing down again and returns the first call's
+// times; a later call doesn't shut anything down again and returns the first call's
 // error.
 func (t *Telemetry) Shutdown(ctx context.Context) error {
 	if t == nil {

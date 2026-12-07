@@ -120,7 +120,7 @@ func validate(opts Options) (levelGate, error) {
 	if err := validateOTLPEndpoint(opts); err != nil {
 		return 0, err
 	}
-	level, err := parseLogLevel(opts.Level)
+	level, err := ParseLevel(opts.Level)
 	return levelGate(level), err
 }
 

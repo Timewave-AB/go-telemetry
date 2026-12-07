@@ -2,6 +2,7 @@ package telemetry_test
 
 import (
 	"context"
+	"log/slog"
 	"reflect"
 	"testing"
 
@@ -88,6 +89,9 @@ func TestPublicAPISurface(t *testing.T) {
 		telemetry.LevelWarn,
 		telemetry.LevelError,
 	}
+
+	// ParseLevel: func(string) (slog.Level, error).
+	var _ func(string) (slog.Level, error) = telemetry.ParseLevel
 
 	var _ *telemetry.SpanLogger = spanLog
 	var _ telemetry.OTelHandles = h

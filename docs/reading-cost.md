@@ -291,3 +291,17 @@ Read most (opens and searches):
 - `options_test.go` 1
 - `otlp_traces_test.go` 1
 - `run-tests.sh` 1
+
+## Reading cost, chunk fd098d50e92a, finished 2026-12-07T22:00:45Z
+
+67472 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `README.md` 4
+- `init.go` 4
+- `otlp_logs.go` 2
+- `CHANGELOG.md` 1
+- `otlp_blocking_test.go` 1
+- `readme_test.go` 1
+- `run-tests.sh` 1

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0
+
 - **Breaking:** `Init` returns an error wrapping `ctx.Err()` when `ctx` is cancelled or past its deadline when it is called. One that ends while `Init` runs can fail it too. Before, only the OTLP/HTTP trace exporter made it fail for such a `ctx`. Call `Init` with a `ctx` that is still live: `context.Background()` is the usual choice.
 - **Breaking:** While `OnError` handles an SDK error, a failed write of a log call that `OnError` makes reaches `OnError` again, inside the first call and on the same goroutine, and so does a write error on another goroutine. Before, both were dropped. `OnError` must not hold a lock across a log call: a failed write calls `OnError` again on the same goroutine, which then waits for that lock. While `OnError` handles a write error, other write errors are still dropped.
 - `Options.OTLPSignals` chooses which signals `OTLPEndpoint` exports, such as `[]telemetry.Signal{telemetry.SignalLogs}` to send only logs. Left empty, it keeps all three, so no caller changes. A signal left out gets a noop provider, and its exporter override still turns it on.

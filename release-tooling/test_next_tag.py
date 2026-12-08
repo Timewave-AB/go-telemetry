@@ -96,6 +96,11 @@ class BreakingEntry(unittest.TestCase):
 	def test_major_release_may_break(self):
 		self.assertEqual(self.refused("v0.9.3", "major", "1.0.0", self.SPELLINGS[0]), [])
 
+	def test_an_entry_on_the_line_after_the_heading_counts(self):
+		text = "## 0.1.1\n- **Breaking:** no blank line above.\n"
+		_, errors = next_tag.check_release(["v0.1.0"], "patch", text, GO_MOD)
+		self.assertEqual(len(errors), 1)
+
 	def test_only_the_new_versions_section_counts(self):
 		# changelog() always holds a Breaking entry under the older ## 0.0.0.
 		tag, errors = next_tag.check_release(["v0.1.0"], "patch", changelog("0.1.1", "- A fix."), GO_MOD)

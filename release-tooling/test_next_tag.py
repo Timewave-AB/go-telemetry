@@ -35,6 +35,10 @@ class NextTag(unittest.TestCase):
 		tag, _ = next_tag.check_release(["v0.9.0", "v0.10.0", "v0.2.11"], "patch", changelog("0.10.1"), GO_MOD)
 		self.assertEqual(tag, "v0.10.1")
 
+	def test_unknown_bump_is_an_error(self):
+		with self.assertRaisesRegex(ValueError, "unknown bump 'tiny'"):
+			next_tag.check_release([], "tiny", changelog("0.0.1"), GO_MOD)
+
 	def test_tags_that_are_not_plain_versions_are_ignored(self):
 		tags = ["v0.1.0", "v9.0.0-rc.1", "v8", "version-7.0.0", "v6.0.0+build", ""]
 		tag, _ = next_tag.check_release(tags, "patch", changelog("0.1.1"), GO_MOD)
@@ -125,29 +129,68 @@ class ModulePath(unittest.TestCase):
 		self.assertIn("ending with /v2", self.check("v1.0.0", "2.0.0", "example.com/telemetry/v22")[0])
 		self.assertIn("ending with /v2", self.check("v1.0.0", "2.0.0", "example.com/telemetryv2")[0])
 
+	def test_missing_module_line_is_refused(self):
+		_, errors = next_tag.check_release(["v1.0.0"], "major", changelog("2.0.0"), "go 1.27\n")
+		self.assertEqual(errors, ["Releasing v2.x requires go.mod module path ending with /v2 (current: )"])
+
 	def test_minor_release_of_v2_still_needs_the_suffix(self):
 		_, errors = next_tag.check_release(["v2.0.0"], "minor", changelog("2.1.0"), GO_MOD)
 		self.assertIn("ending with /v2", errors[0])
 
 
 class CommandLine(unittest.TestCase):
-	def run_main(self, tags: str, bump: str, changelog_text: str) -> tuple[int, str, str]:
+	ARGUMENTS = ["--bump", "minor", "--changelog", "CHANGELOG.md", "--go-mod", "go.mod"]
+
+	def run_main(self, tags: str, arguments: list[str], changelog_text: str = "") -> tuple[int, str, str]:
 		files = {"CHANGELOG.md": changelog_text, "go.mod": GO_MOD}
+		self.encodings = []
+
+		def fake_open(path, encoding):
+			self.encodings.append(encoding)
+			return io.StringIO(files[path])
+
 		stdout, stderr = io.StringIO(), io.StringIO()
-		with mock.patch("builtins.open", lambda path, **_: io.StringIO(files[path])), mock.patch("sys.stdin", io.StringIO(tags)):
+		with mock.patch("builtins.open", fake_open), mock.patch("sys.stdin", io.StringIO(tags)):
 			with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-				code = next_tag.main(["--bump", bump, "--changelog", "CHANGELOG.md", "--go-mod", "go.mod"])
+				try:
+					code = next_tag.main(arguments)
+				except SystemExit as exit:
+					code = exit.code
 		return code, stdout.getvalue(), stderr.getvalue()
 
 	def test_prints_only_the_output_line_on_stdout(self):
-		code, stdout, stderr = self.run_main("v0.1.0\nv0.1.1\n", "minor", changelog("0.2.0"))
+		code, stdout, stderr = self.run_main("v0.1.0\nv0.1.1\n", self.ARGUMENTS, changelog("0.2.0"))
 		self.assertEqual((code, stdout), (0, "new_tag=v0.2.0\n"))
 		self.assertIn("Latest tag: v0.1.1", stderr)
+		self.assertEqual(self.encodings, ["utf-8", "utf-8"])
 
 	def test_a_refused_release_exits_1_with_error_annotations_and_no_tag(self):
-		code, stdout, stderr = self.run_main("v0.1.0\n", "patch", changelog("0.1.0"))
+		code, stdout, stderr = self.run_main("v0.1.0\n", ["--bump", "patch"] + self.ARGUMENTS[2:], changelog("0.1.0"))
 		self.assertEqual((code, stdout), (1, ""))
 		self.assertEqual(len([line for line in stderr.splitlines() if line.startswith("::error::")]), 2)
+
+	def test_the_module_path_is_read_from_the_go_mod_file(self):
+		code, stdout, stderr = self.run_main("v1.0.0\n", ["--bump", "major"] + self.ARGUMENTS[2:], changelog("2.0.0"))
+		self.assertEqual((code, stdout), (1, ""))
+		self.assertIn("(current: github.com/Timewave-AB/go-telemetry)", stderr)
+
+	def test_each_argument_is_required(self):
+		for index in (0, 2, 4):
+			arguments = self.ARGUMENTS[:index] + self.ARGUMENTS[index + 2 :]
+			with self.subTest(missing=self.ARGUMENTS[index]):
+				code, stdout, stderr = self.run_main("", arguments)
+				self.assertEqual((code, stdout), (2, ""))
+				self.assertIn(self.ARGUMENTS[index], stderr)
+
+	def test_a_bump_outside_the_three_is_refused(self):
+		code, stdout, stderr = self.run_main("", ["--bump", "tiny"] + self.ARGUMENTS[2:])
+		self.assertEqual((code, stdout), (2, ""))
+		self.assertIn("'major', 'minor', 'patch'", stderr)
+
+	def test_help_shows_the_usage_example_as_written(self):
+		code, stdout, _ = self.run_main("", ["--help"])
+		self.assertEqual(code, 0)
+		self.assertIn("\n\tgit tag --list 'v*' | release-tooling/next_tag.py --bump minor", stdout)
 
 
 if __name__ == "__main__":

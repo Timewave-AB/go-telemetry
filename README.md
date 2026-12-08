@@ -8,6 +8,8 @@ Built and maintained by [Timewave](https://timewave.se).
 
 ## Goals
 
+The package is built for public programs, outside Timewave too, and its code stays maintainable for seven years or more.
+
 1. **Achieve:** Be the obvious choice for anyone who needs a logger in Go, without breaking any goal below.
    - Signal: projects that pick this package for their logging rise.
    - Counter-signal: options and public API grow faster than the projects that use them.
@@ -538,7 +540,8 @@ Everything runs in Docker — no local Go toolchain needed.
 
 This builds a `golang:1.27-alpine` image, mounts the working tree into
 it, and fails, naming each file, if `gofmt -l .` lists one. Otherwise it
-runs `go vet ./...`, `staticcheck ./...` and `go test -race ./...`.
+runs `go vet ./...`, `staticcheck ./...`, `go test -race ./...` and the
+Python tests of `release-tooling/`.
 A use of a deprecated API fails the run with staticcheck's SA1019, so the
 API is replaced before an upgrade removes it. The module cache and build
 cache live in a named volume (`go-cache`), so subsequent runs are fast.
@@ -550,7 +553,8 @@ The same script runs in CI on pull requests and pushes to `main`
 (`.github/workflows/test.yml`), and before a release is tagged
 (`.github/workflows/release.yml`).
 
-The release workflow tags a version only when `CHANGELOG.md` holds a
+The release workflow's checks are `release-tooling/next_tag.py`. It
+tags a version only when `CHANGELOG.md` holds a
 heading for it, such as `## 0.1.0`. Before a release, rename
 `## Unreleased` to that heading on `main` and add an empty
 `## Unreleased` above it. A patch release whose section holds a

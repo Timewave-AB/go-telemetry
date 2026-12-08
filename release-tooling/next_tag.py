@@ -10,12 +10,14 @@ Exits 1, printing no tag, when the release is refused.
 """
 
 import argparse
+import itertools
 import re
 import sys
 
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 # An entry breaks its users when it opens with the bold word, with the colon inside or outside the bold.
 BREAKING_ENTRY = re.compile(r"\s*[-*] \*\*Breaking(:\*\*|\*\*:)")
+MODULE_LINE = re.compile(r"^module\s+(\S+)", re.MULTILINE)
 
 
 def check_release(tags: list[str], bump: str, changelog_text: str, go_mod_text: str) -> tuple[str, list[str]]:
@@ -54,12 +56,9 @@ def changelog_errors(changelog_text: str, new: tuple[int, int, int], bump: str, 
 	may_break = bump == "major" or (bump == "minor" and new[0] == 0)
 	if may_break:
 		return []
-	in_section = False
-	for line in lines:
-		if line.startswith("## "):
-			in_section = line == heading
-		elif in_section and BREAKING_ENTRY.match(line):
-			return [f"CHANGELOG.md has a **Breaking:** entry under '{heading}': a {bump} release from {latest_tag} must not break its users. Rename the heading to the next major version, or before v1.0.0 to the next minor version, and run the release with that bump"]
+	section = itertools.takewhile(lambda line: not line.startswith("## "), lines[lines.index(heading) + 1 :])
+	if any(BREAKING_ENTRY.match(line) for line in section):
+		return [f"CHANGELOG.md has a **Breaking:** entry under '{heading}': a {bump} release from {latest_tag} must not break its users. Rename the heading to the next major version, or before v1.0.0 to the next minor version, and run the release with that bump"]
 	return []
 
 
@@ -67,7 +66,8 @@ def module_path_errors(go_mod_text: str, major: int) -> list[str]:
 	"""A module at v2 or above needs a /vN suffix on its path: https://go.dev/ref/mod#major-version-suffixes"""
 	if major < 2:
 		return []
-	module = next((line.split()[1] for line in go_mod_text.splitlines() if line.startswith("module ") and len(line.split()) > 1), "")
+	match = MODULE_LINE.search(go_mod_text)
+	module = match.group(1) if match else ""
 	if module.endswith(f"/v{major}"):
 		return []
 	return [f"Releasing v{major}.x requires go.mod module path ending with /v{major} (current: {module})"]
@@ -76,8 +76,8 @@ def module_path_errors(go_mod_text: str, major: int) -> list[str]:
 def main(argv: list[str]) -> int:
 	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	parser.add_argument("--bump", required=True, choices=("major", "minor", "patch"))
-	parser.add_argument("--changelog", required=True, help="path of CHANGELOG.md")
-	parser.add_argument("--go-mod", required=True, help="path of go.mod")
+	parser.add_argument("--changelog", required=True)
+	parser.add_argument("--go-mod", required=True)
 	args = parser.parse_args(argv)
 	tags = sys.stdin.read().split()
 	with open(args.changelog, encoding="utf-8") as file:

@@ -5,17 +5,18 @@ Reads the repository's tags on stdin, one per line:
 
 	git tag --list 'v*' | release-tooling/next_tag.py --bump minor --changelog CHANGELOG.md --go-mod go.mod
 
-Prints `new_tag=vX.Y.Z` on stdout, in the form $GITHUB_OUTPUT takes, and everything else on stderr.
+Prints `new_tag=vX.Y.Z` on stdout, in the form $GITHUB_OUTPUT takes, and the latest tag and each error on stderr.
 Exits 1, printing no tag, when the release is refused.
 """
 
 import argparse
 import itertools
+import pathlib
 import re
 import sys
 
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
-# An entry breaks its users when it opens with the bold word, with the colon inside or outside the bold.
+# An entry breaks its users when it opens with a bold `Breaking`, the colon inside or outside the bold.
 BREAKING_ENTRY = re.compile(r"\s*[-*] \*\*Breaking(:\*\*|\*\*:)")
 MODULE_LINE = re.compile(r"^module\s+(\S+)", re.MULTILINE)
 
@@ -70,7 +71,7 @@ def module_path_errors(go_mod_text: str, major: int) -> list[str]:
 	module = match.group(1) if match else ""
 	if module.endswith(f"/v{major}"):
 		return []
-	return [f"Releasing v{major}.x requires go.mod module path ending with /v{major} (current: {module})"]
+	return [f"Releasing v{major}.x requires a go.mod module path ending with /v{major} (current: {module or 'none'})"]
 
 
 def main(argv: list[str]) -> int:
@@ -80,10 +81,9 @@ def main(argv: list[str]) -> int:
 	parser.add_argument("--go-mod", required=True)
 	args = parser.parse_args(argv)
 	tags = sys.stdin.read().split()
-	with open(args.changelog, encoding="utf-8") as file:
-		changelog_text = file.read()
-	with open(args.go_mod, encoding="utf-8") as file:
-		go_mod_text = file.read()
+	# decode() reads UTF-8 whatever the locale.
+	changelog_text = pathlib.Path(args.changelog).read_bytes().decode()
+	go_mod_text = pathlib.Path(args.go_mod).read_bytes().decode()
 	print("Latest tag: v" + ".".join(map(str, latest_version(tags))), file=sys.stderr)
 	new_tag, errors = check_release(tags, args.bump, changelog_text, go_mod_text)
 	for error in errors:

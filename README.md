@@ -8,7 +8,7 @@ Built and maintained by [Timewave](https://timewave.se).
 
 ## Goals
 
-The package is built for public programs, outside Timewave too, and its code stays maintainable for seven years or more.
+The package is meant for any program, including public ones outside Timewave, and its code is meant to stay maintainable for seven years or more.
 
 1. **Achieve:** Be the obvious choice for anyone who needs a logger in Go, without breaking any goal below.
    - Signal: projects that pick this package for their logging rise.
@@ -546,18 +546,18 @@ A use of a deprecated API fails the run with staticcheck's SA1019, so the
 API is replaced before an upgrade removes it. The module cache and build
 cache live in a named volume (`go-cache`), so subsequent runs are fast.
 
-The image also holds [Gremlins](https://gremlins.dev) and `git`,
+The image also holds [Gremlins](https://gremlins.dev), mutmut and `git`,
 which the maintainers use to mutation-test a branch's changed lines.
 
 The same script runs in CI on pull requests and pushes to `main`
 (`.github/workflows/test.yml`), and before a release is tagged
 (`.github/workflows/release.yml`).
 
-The release workflow's checks are `release-tooling/next_tag.py`. It
-tags a version only when `CHANGELOG.md` holds a
+The release workflow tags a version only when `CHANGELOG.md` holds a
 heading for it, such as `## 0.1.0`. Before a release, rename
 `## Unreleased` to that heading on `main` and add an empty
 `## Unreleased` above it. A patch release whose section holds a
 **Breaking:** entry is refused, and so is a minor release from v1.0.0 on.
+`release-tooling/next_tag.py` holds these checks.
 When a run fails after it pushed the tag, don't run it again: create the
 release by hand with `gh release create <tag> --generate-notes --title <tag>`.

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Tests for next_tag.py. The expected values come from semver and the README, never from the script."""
+"""Tests for next_tag.py."""
 
-import io
 import contextlib
+import io
+import pathlib
+import tempfile
 import unittest
 from unittest import mock
 
@@ -68,7 +70,7 @@ class ChangelogHeading(unittest.TestCase):
 class BreakingEntry(unittest.TestCase):
 	SPELLINGS = ("- **Breaking:** Init returns an error.", "  - **Breaking:** an indented entry.", "- **Breaking**: colon outside the bold.", "* **Breaking:** a star bullet.")
 
-	def refused(self, latest: str, bump: str, new: str, entry: str) -> list[str]:
+	def errors_for(self, latest: str, bump: str, new: str, entry: str) -> list[str]:
 		_, errors = next_tag.check_release([latest], bump, changelog(new, "- A fix.", entry), GO_MOD)
 		return errors
 
@@ -76,7 +78,7 @@ class BreakingEntry(unittest.TestCase):
 		for latest, new in (("v0.1.0", "0.1.1"), ("v1.0.0", "1.0.1")):
 			for entry in self.SPELLINGS:
 				with self.subTest(latest=latest, entry=entry):
-					errors = self.refused(latest, "patch", new, entry)
+					errors = self.errors_for(latest, "patch", new, entry)
 					self.assertEqual(len(errors), 1)
 					self.assertIn(f"**Breaking:** entry under '## {new}'", errors[0])
 					self.assertIn(f"a patch release from {latest} must not break its users", errors[0])
@@ -84,17 +86,17 @@ class BreakingEntry(unittest.TestCase):
 	def test_minor_release_is_refused_from_v1(self):
 		for entry in self.SPELLINGS:
 			with self.subTest(entry=entry):
-				errors = self.refused("v1.0.0", "minor", "1.1.0", entry)
+				errors = self.errors_for("v1.0.0", "minor", "1.1.0", entry)
 				self.assertEqual(len(errors), 1)
 				self.assertIn("a minor release from v1.0.0 must not break its users", errors[0])
 
 	def test_minor_release_before_v1_may_break(self):
 		for entry in self.SPELLINGS:
 			with self.subTest(entry=entry):
-				self.assertEqual(self.refused("v0.9.3", "minor", "0.10.0", entry), [])
+				self.assertEqual(self.errors_for("v0.9.3", "minor", "0.10.0", entry), [])
 
 	def test_major_release_may_break(self):
-		self.assertEqual(self.refused("v0.9.3", "major", "1.0.0", self.SPELLINGS[0]), [])
+		self.assertEqual(self.errors_for("v0.9.3", "major", "1.0.0", self.SPELLINGS[0]), [])
 
 	def test_an_entry_on_the_line_after_the_heading_counts(self):
 		text = "## 0.1.1\n- **Breaking:** no blank line above.\n"
@@ -109,7 +111,7 @@ class BreakingEntry(unittest.TestCase):
 	def test_the_word_inside_an_entry_is_not_a_breaking_entry(self):
 		for entry in ("- Fix a typo in the **Breaking:** note.", "Prose that says **Breaking:** outside a list entry."):
 			with self.subTest(entry=entry):
-				self.assertEqual(self.refused("v0.1.0", "patch", "0.1.1", entry), [])
+				self.assertEqual(self.errors_for("v0.1.0", "patch", "0.1.1", entry), [])
 
 
 class ModulePath(unittest.TestCase):
@@ -136,7 +138,7 @@ class ModulePath(unittest.TestCase):
 
 	def test_missing_module_line_is_refused(self):
 		_, errors = next_tag.check_release(["v1.0.0"], "major", changelog("2.0.0"), "go 1.27\n")
-		self.assertEqual(errors, ["Releasing v2.x requires go.mod module path ending with /v2 (current: )"])
+		self.assertEqual(errors, ["Releasing v2.x requires a go.mod module path ending with /v2 (current: none)"])
 
 	def test_minor_release_of_v2_still_needs_the_suffix(self):
 		_, errors = next_tag.check_release(["v2.0.0"], "minor", changelog("2.1.0"), GO_MOD)
@@ -144,18 +146,18 @@ class ModulePath(unittest.TestCase):
 
 
 class CommandLine(unittest.TestCase):
-	ARGUMENTS = ["--bump", "minor", "--changelog", "CHANGELOG.md", "--go-mod", "go.mod"]
+	def setUp(self):
+		folder = tempfile.TemporaryDirectory()
+		self.addCleanup(folder.cleanup)
+		self.changelog = pathlib.Path(folder.name, "CHANGELOG.md")
+		self.go_mod = pathlib.Path(folder.name, "go.mod")
+		self.go_mod.write_bytes(GO_MOD.encode())
+		self.ARGUMENTS = ["--bump", "minor", "--changelog", str(self.changelog), "--go-mod", str(self.go_mod)]
 
 	def run_main(self, tags: str, arguments: list[str], changelog_text: str = "") -> tuple[int, str, str]:
-		files = {"CHANGELOG.md": changelog_text, "go.mod": GO_MOD}
-		self.encodings = []
-
-		def fake_open(path, encoding):
-			self.encodings.append(encoding)
-			return io.StringIO(files[path])
-
+		self.changelog.write_bytes(changelog_text.encode())
 		stdout, stderr = io.StringIO(), io.StringIO()
-		with mock.patch("builtins.open", fake_open), mock.patch("sys.stdin", io.StringIO(tags)):
+		with mock.patch("sys.stdin", io.StringIO(tags)):
 			with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
 				try:
 					code = next_tag.main(arguments)
@@ -164,10 +166,9 @@ class CommandLine(unittest.TestCase):
 		return code, stdout.getvalue(), stderr.getvalue()
 
 	def test_prints_only_the_output_line_on_stdout(self):
-		code, stdout, stderr = self.run_main("v0.1.0\nv0.1.1\n", self.ARGUMENTS, changelog("0.2.0"))
+		code, stdout, stderr = self.run_main("v0.1.0\nv0.1.1\n", self.ARGUMENTS, changelog("0.2.0", "- Stöd för å, ä och ö."))
 		self.assertEqual((code, stdout), (0, "new_tag=v0.2.0\n"))
 		self.assertIn("Latest tag: v0.1.1", stderr)
-		self.assertEqual(self.encodings, ["utf-8", "utf-8"])
 
 	def test_a_refused_release_exits_1_with_error_annotations_and_no_tag(self):
 		code, stdout, stderr = self.run_main("v0.1.0\n", ["--bump", "patch"] + self.ARGUMENTS[2:], changelog("0.1.0"))

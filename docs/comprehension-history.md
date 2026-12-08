@@ -467,3 +467,94 @@ Inherited architect, decided by:
 - Locality: `logger.go:73` `emit`: runtime.Callers(3) makes call depth a contract across logger.go and tracer.go
 - Locality: `otlp_endpoint.go:64` `exporterOptions`: a nil invariant spans three files
 - Locality: `handler_builtin.go:47` `line`: rendering is apart from the locked write
+
+## 2026-12-08T10:41:31Z, PR #64 at 00c3b67
+
+| Seat | Navigation | Locality | Shape | Self-sufficiency | Overall |
+|---|---|---|---|---|---|
+| Junior A | 7.5 | 6.5 | 7.5 | 6.5 | 7 |
+| Mid A | 8 | 7 | 7.5 | 7 | 7.5 |
+| Maintainability senior | 8 | 7 | 7.5 | 7 | 7.5 |
+| Inherited architect | 7.5 | 6.5 | 7 | 7 | 7 |
+| Mean | 7.75 | 6.75 | 7.38 | 6.88 | 7.25 |
+
+Junior A, hardest first:
+
+- Self-sufficiency, Locality: `on_error.go:25` `writeError`: the guard's rules are spread over the code, init.go:84, the README and the changelog
+- Shape: `otlp_endpoint.go:20` `collectorURL`: the order of the checks matters and rests on net/url quirks
+- Self-sufficiency: `level.go:41` `passesSeverity`: bridgeOffset rests on the otelslog bridge's mapping
+- Locality: `logger.go:73` `emit`: runtime.Callers(3) makes call depth a contract only a comment states
+- Locality: `otlp_endpoint.go:64` `exporterOptions`: dereferences s.collector on an invariant stated in init.go:118
+
+Mid A, hardest first:
+
+- Navigation, Self-sufficiency: `on_error.go:25` `writeError`: the contract is split over four places, the README among them
+- Shape: `otlp_endpoint.go:20` `collectorURL`: five rejection branches to hold at once, in a fixed order
+- Shape, Self-sufficiency: `otlp_endpoint.go:64` `exporterOptions`: noTLS names a gRPC credentials option, and its claims rest on upstream behaviour
+- Locality: `logger.go:73` `emit`: the caller-skip count depends on how tracer.go calls it
+- Locality: `level.go:20` `levelGate`: one rule enforced at two points, and builtinHandler.Enabled relies on it
+- Shape: `tracer.go:43` `Extract`: "fresh root span" holds only when ctx holds no span
+
+Maintainability senior, hardest first:
+
+- Self-sufficiency, Locality: `on_error.go:25` `writeError`: four cases to hold, and the full rules are only in the README
+- Shape: `otlp_endpoint.go:20` `collectorURL`: the checks work only in a fixed order
+- Locality: `init.go:64` `initWith`: two output lists and a second multiHandler without a reporter
+- Locality: `logger.go:73` `emit`: an invariant that lives only in a comment
+- Shape: `init.go:226` `startProviders`: providers, startedProviders and started read too alike
+- Navigation: `otlp_endpoint.go:64` `exporterOptions`: lives in otlp_endpoint.go, and its TLS facts are taken on trust
+
+Inherited architect, would restructure first:
+
+- Navigation: `init.go:270` `logOutputs`: the OTLP log path is split over init.go, otlp_logs.go and level.go
+- Shape: `init.go:131` `resolve`: the rules for Options sit in init.go, not options.go
+- Locality, Self-sufficiency: `on_error.go:17` `errorReporter`: holds half of OnError; the SDK half is installed at init.go:84
+- Locality: `logger.go:73` `emit`: the caller-depth invariant binds logger.go and tracer.go
+- Shape: `bundle.go:94` `providers`: near the same name as startedProviders for overlapping things
+- Locality: `init.go:174` `checkNames`: the range check assumes Metrics is the last signal
+
+## 2026-12-08T10:42:55Z, PR #64 rerun at 00c3b67
+
+| Seat | Navigation | Locality | Shape | Self-sufficiency | Overall |
+|---|---|---|---|---|---|
+| Junior A | 8 | 7 | 8 | 7 | 7.5 |
+| Mid A | 8 | 7 | 8 | 7 | 7.5 |
+| Maintainability senior | 8 | 7 | 8 | 7 | 7.5 |
+| Inherited architect | 7.5 | 7 | 7.5 | 7 | 7 |
+| Mean | 7.88 | 7.00 | 7.88 | 7.00 | 7.38 |
+
+Junior A, hardest first:
+
+- Locality, Self-sufficiency: `on_error.go:25` `writeError`: one counter spans every goroutine, and the SDK path is explained only in prose
+- Locality: `logger.go:73` `emit`: the call-depth rule is not enforced in the code
+- Self-sufficiency: `level.go:41` `passesSeverity`: bridgeOffset made sense only with the comment and a test's name
+- Shape: `otlp_endpoint.go:20` `collectorURL`: four checks to hold in order
+- Shape: `otlp_endpoint.go:64` `exporterOptions`: noTLS means a different option per transport
+- Locality: `init.go:64` `initWith`: the steps must run in order, with a local and an all output list
+
+Mid A, hardest first:
+
+- Locality, Self-sufficiency: `on_error.go:25` `writeError`: why SDK errors need no guard was clear only from the README
+- Shape: `otlp_endpoint.go:20` `collectorURL`: five rejection layers whose order matters
+- Locality: `init.go:64` `initWith`: five steps that depend on their order
+- Self-sufficiency: `level.go:41` `passesSeverity`: a coupling to the otelslog bridge the code doesn't show
+- Self-sufficiency: `otlp_endpoint.go:64` `exporterOptions`: the TLS rule had to be checked against the README
+- Locality: `logger.go:73` `emit`: only a comment enforces the skip depth
+
+Maintainability senior, hardest first:
+
+- Locality, Self-sufficiency: `on_error.go:25` `writeError`: a process-wide count, the SDK path at init.go:84 and the README to hold at once
+- Shape: `otlp_endpoint.go:20` `collectorURL`: the order of the checks took several rereads
+- Locality: `otlp_endpoint.go:64` `exporterOptions`: the TLS rule is stated only on settings.collector in init.go
+- Self-sufficiency: `level.go:41` `passesSeverity`: tied to how otelslog maps levels
+- Locality: `logger.go:73` `emit`: only a comment enforces the direct call
+- Locality: `init.go:64` `initWith`: the resource warning goes around the error reporter
+
+Inherited architect, would restructure first:
+
+- Locality: `init.go:64` `initWith`: five ordered steps and two handler lists
+- Locality, Self-sufficiency: `on_error.go:25` `writeError`: guards write errors only; the SDK path is a second one
+- Locality: `level.go:41` `passesSeverity`: only a test's name protects bridgeOffset
+- Shape: `otlp_endpoint.go:20` `collectorURL`: three checks that each cover a gap in the next
+- Navigation: `handler_builtin.go:37` `Handle`: the mutex held across the write is the answer to a blocked service, and one comment says so
+- Locality: `logger.go:73` `emit`: a fragile contract between two files

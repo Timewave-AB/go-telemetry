@@ -17,20 +17,10 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 29 | 0.2.0 |  |  | **State the README's scale and horizon: how many programs and how many years the package is built for.** | 1 | 1 | 1 | 1 | 1 | 3 by 2 | 4.8 |
 | 27 | 0.2.1 |  |  | **Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.** | 1 | 1 | 1 | 1 | 1 | code health by 2 | 5.2 |
 | 31 | 0.2.1 |  | owner | **Reach the comprehension floor: gather OnError's two paths in `on_error.go` and make `emit`'s caller depth a rule the code holds, so neither spans files.** | 3 | 2 | 2 | 5 | 5 | code health by 5 | 3.3 |
 
 ## Details
-
-### 29. State the README's scale and horizon: how many programs and how many years the package is built for.
-
-Found by the architecture pass of the release review of 0.2.0 (`README.md:9`). The goals name no scale or horizon, so a reviewer can't judge whether a design fits them. The answer goes under `## Goals` in the README.
-
-Answered by the human on 2026-12-07: public programs use the package, outside Timewave too, and its code must stay maintainable for 7 years or more.
-
-Touches:
-- `README.md`: `## Goals` (small)
 
 ### 27. Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.
 

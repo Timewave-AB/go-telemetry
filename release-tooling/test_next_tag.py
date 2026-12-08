@@ -190,7 +190,8 @@ class CommandLine(unittest.TestCase):
 	def test_help_shows_the_usage_example_as_written(self):
 		code, stdout, _ = self.run_main("", ["--help"])
 		self.assertEqual(code, 0)
-		self.assertIn("\n\tgit tag --list 'v*' | release-tooling/next_tag.py --bump minor", stdout)
+		self.assertIn("one per line:\n\n", stdout)
+		self.assertIn("git tag --list 'v*' | release-tooling/next_tag.py --bump minor --changelog CHANGELOG.md --go-mod go.mod\n", stdout)
 
 
 if __name__ == "__main__":

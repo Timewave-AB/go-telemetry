@@ -1,7 +1,8 @@
 FROM golang:1.27-alpine
 
 # gcc + musl-dev are needed for -race (CGO). Gremlins' --diff mode reads git.
-RUN apk --no-cache add gcc git musl-dev
+# python3 runs the tests of release-tooling/.
+RUN apk --no-cache add gcc git musl-dev python3
 
 # Gremlins mutation-tests changed lines, and staticcheck lints. Bump both
 # versions here by hand: Renovate doesn't read a go install line.

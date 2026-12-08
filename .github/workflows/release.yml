@@ -47,65 +47,14 @@ jobs:
           fetch-tags: true
           fetch-depth: 0
 
+      # The script computes the tag and refuses a release that breaks semver; its tests list each case.
       - name: Compute next tag
         id: bump
-        run: |
-          set -euo pipefail
-          latest=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
-          latest=${latest:-v0.0.0}
-          echo "Latest tag: $latest"
-          echo "latest=$latest" >> "$GITHUB_OUTPUT"
-
-          IFS='.' read -r major minor patch <<< "${latest#v}"
-          case "${{ inputs.bump }}" in
-            major) major=$((major + 1)); minor=0; patch=0 ;;
-            minor) minor=$((minor + 1)); patch=0 ;;
-            patch) patch=$((patch + 1)) ;;
-          esac
-
-          new_tag="v${major}.${minor}.${patch}"
-          echo "Next tag: $new_tag"
-          echo "new_tag=$new_tag" >> "$GITHUB_OUTPUT"
-          echo "major=$major" >> "$GITHUB_OUTPUT"
-
-      # A release's entries sit under its own heading, and only a minor release before v1.0.0 or a major one may break its users.
-      - name: Require the changelog's heading for this version
         env:
-          NEW_TAG: ${{ steps.bump.outputs.new_tag }}
-          LATEST: ${{ steps.bump.outputs.latest }}
           BUMP: ${{ inputs.bump }}
         run: |
           set -euo pipefail
-          heading="## ${NEW_TAG#v}"
-          if ! grep -qxF "$heading" CHANGELOG.md; then
-            echo "::error::CHANGELOG.md has no '$heading' heading: on main, rename '## Unreleased' to it, add an empty '## Unreleased' above, and run the release again"
-            # A run that failed after pushing its tag leaves the tag without a release, and the next run lands here.
-            if [ "$LATEST" != v0.0.0 ]; then
-              echo "::error::If the tag $LATEST has no GitHub release, don't rename anything: create the release by hand with: gh release create $LATEST --generate-notes --title $LATEST"
-            fi
-            exit 1
-          fi
-          entries=$(awk -v heading="$heading" '/^## /{on = ($0 == heading)} on' CHANGELOG.md)
-          latest_major=${LATEST#v}
-          latest_major=${latest_major%%.*}
-          if [ "$BUMP" = patch ] || { [ "$BUMP" = minor ] && [ "$latest_major" -ge 1 ]; }; then
-            if grep -q '^- \*\*Breaking:\*\*' <<< "$entries"; then
-              echo "::error::CHANGELOG.md has a **Breaking:** entry under '$heading': a $BUMP release from $LATEST must not break its users. Rename the heading to the next major version, or before v1.0.0 to the next minor version, and run the release with that bump"
-              exit 1
-            fi
-          fi
-
-      # v2+ modules need a /vN suffix in the go.mod module path.
-      # See https://go.dev/ref/mod#major-version-suffixes
-      - name: Guard v2+ module path
-        run: |
-          set -euo pipefail
-          major=${{ steps.bump.outputs.major }}
-          module=$(awk '/^module / {print $2; exit}' go.mod)
-          if [ "$major" -ge 2 ] && [[ "$module" != */v$major ]]; then
-            echo "::error::Bumping to v${major}.x requires go.mod module path ending with /v${major} (current: $module)"
-            exit 1
-          fi
+          git tag --list 'v*' | release-tooling/next_tag.py --bump "$BUMP" --changelog CHANGELOG.md --go-mod go.mod >> "$GITHUB_OUTPUT"
 
       - name: Create and push tag
         env:

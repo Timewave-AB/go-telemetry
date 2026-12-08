@@ -47,7 +47,6 @@ jobs:
           fetch-tags: true
           fetch-depth: 0
 
-      # The script computes the tag and refuses a release that breaks semver; its tests list each case.
       - name: Compute next tag
         id: bump
         env:

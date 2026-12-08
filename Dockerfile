@@ -1,8 +1,8 @@
 FROM golang:1.27-alpine
 
 # gcc + musl-dev are needed for -race (CGO). Gremlins' --diff mode reads git.
-# python3 runs the tests of release-tooling/, and mutmut mutation-tests its changed lines.
-# Bump mutmut and pytest here by hand, like the go install versions below.
+# python3 runs the tests of release-tooling/ in the gate. mutmut, which runs them through pytest,
+# mutation-tests the Python lines a branch changes. Bump both pins by hand, like the versions below.
 RUN apk --no-cache add gcc git musl-dev py3-pip python3 \
     && pip install --no-cache-dir --break-system-packages mutmut==3.10.0 pytest==9.2.0
 

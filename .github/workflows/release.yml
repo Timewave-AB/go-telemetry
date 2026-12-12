@@ -19,7 +19,7 @@ permissions:
 jobs:
   # The tests run code from the repository, so they get no token that can write.
   test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       # proxy.golang.org keeps a tagged version for good, so only tested main is tagged.
       - name: Require main
@@ -38,7 +38,7 @@ jobs:
   # needs: test, so a run from another branch or with failing tests doesn't tag anything.
   release:
     needs: test
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:

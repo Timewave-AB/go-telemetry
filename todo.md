@@ -6,7 +6,7 @@
 
 `Bar = 1`
 
-`Next ID = 32`
+`Next ID = 34`
 
 ## Renamed
 
@@ -17,10 +17,28 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| 32 | 0.2.1 |  | security | **Leave `process.command_args` out of the resource `Init` exports, so no command-line argument reaches the collector.** | 2 | 2 | 2 | 4 | 2 | 1 by 3 | 6.3 |
 | 27 | 0.2.1 |  |  | **Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.** | 1 | 1 | 1 | 1 | 1 | code health by 2 | 5.2 |
 | 31 | 0.2.1 |  | owner | **Reach the comprehension floor: gather OnError's two paths in `on_error.go` and make `emit`'s caller depth a rule the code holds, so neither spans files.** | 3 | 2 | 2 | 5 | 5 | code health by 5 | 3.3 |
+| 33 | 0.3.0 | 31 |  | **Give the bundle a logger that writes only to its local outputs, so a program can log an export failure without the exporter that failed.** | 2 | 2 | 2 | 4 | 3 | 1 by 4 | 6.3 |
 
 ## Details
+
+### 32. Leave `process.command_args` out of the resource `Init` exports, so no command-line argument reaches the collector.
+
+`Init` runs `resource.WithProcess()` (`resource.go:14`). In OpenTelemetry Go SDK v1.48 that includes `processCommandArgsDetector`, so every exported log, span and metric carries `process.command_args`: the program's whole command line.
+
+Exposure: a program that takes a token, a password, a connection string or personal data as an argument sends it over OTLP to the collector and to whatever stores its data. A caller can't turn this off, since `Options` has no resource setting. Found while wiring a command-line tool that takes a message's JSON as its argument: it had to skip OTLP altogether.
+
+Fix: list the process detectors one by one, without `WithProcessCommandArgs`. Test that the resource `hostAndProcess()` builds holds no `process.command_args`, and say in the README's Configuration section which process attributes `Init` sends.
+
+A caller that reads `process.command_args` in a dashboard loses it. Read strictly, semver asks for a minor before 1.0.0 for that; it is filed into 0.2.1 as the next release, as a security fix, and the human picks the release.
+
+Touches:
+
+- `resource.go`: `hostAndProcess`
+- `resource_test.go`: `TestBuildResourceAutoDetectsHostAndPid` (small)
+- `README.md`: `### Configuration` (small)
 
 ### 27. Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.
 
@@ -54,3 +72,11 @@ Touches:
 - `options.go`: `Options` (small)
 - `logger.go`: `emit`
 - `tracer.go`: `SpanLogger` (small)
+
+### 33. Give the bundle a logger that writes only to its local outputs, so a program can log an export failure without the exporter that failed.
+
+A record that `OnError` logs through the bundle joins the next OTLP export, which fails too while the collector is down (README → OnError). So a program that exports logs, and wants its export failures and a failed `Shutdown` on stdout, builds a second logger outside the bundle. One caller ran `Init` a second time, without `OTLPEndpoint`, only to get a stdout logger in the same format. Every program that exports logs meets this.
+
+Add one method on `*Telemetry` that returns a logger writing to the bundle's local outputs, `LogHandlers` or stdout without them, at the bundle's `Level`, and never to OTLP. The README's OnError section then shows it as the way to log an export failure. One method rather than an option keeps the API's growth in check, goal 1's counter-signal, and a program then needs no second `Init` (goal 4).
+
+The new logger's write errors must follow the recursion guard of the decision "Install Options.OnError itself as the OTel error handler, and guard only write errors against recursion". `on_error.go:25` `writeError` is the place the comprehension seats found hardest; item 31 gathers OnError's paths there first, so this item waits for it, and must keep that place easy to read.

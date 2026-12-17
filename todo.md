@@ -17,10 +17,10 @@
 
 | ID | Release | Blocked by | Exempt | Item | L | E | I | R | S | Moves | Score |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 32 | 0.2.1 |  | security | **Leave `process.command_args` out of the resource `Init` exports, so no command-line argument reaches the collector.** | 2 | 2 | 2 | 4 | 2 | 1 by 3 | 6.3 |
-| 27 | 0.2.1 |  |  | **Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.** | 1 | 1 | 1 | 1 | 1 | code health by 2 | 5.2 |
-| 31 | 0.2.1 |  | owner | **Reach the comprehension floor: gather OnError's two paths in `on_error.go` and make `emit`'s caller depth a rule the code holds, so neither spans files.** | 3 | 2 | 2 | 5 | 5 | code health by 5 | 3.3 |
-| 33 | 0.3.0 | 31 |  | **Give the bundle a logger that writes only to its local outputs, so a program can log an export failure without the exporter that failed.** | 2 | 2 | 2 | 4 | 3 | 1 by 4 | 6.3 |
+| 32 | 0.2.1 |  | security | **Leave `process.command_args` out of the resource `Init` exports, so no command-line argument reaches the collector.** | 2 | 2 | 2 | 4 | 2 | 1 by 3 | 24.2 |
+| 27 | 0.2.1 |  |  | **Point the comment at `otlp_logs.go:22` to the real test, `TestFailingCollectorNeverBlocksTheProgram`.** | 1 | 1 | 1 | 1 | 1 | code health by 2 | 20.0 |
+| 31 | 0.2.1 |  | owner | **Reach the comprehension floor: gather OnError's two paths in `on_error.go` and make `emit`'s caller depth a rule the code holds, so neither spans files.** | 3 | 2 | 2 | 5 | 5 | code health by 5 | 12.5 |
+| 33 | 0.3.0 | 31 |  | **Give the bundle a logger that writes only to its local outputs, so a program can log an export failure without the exporter that failed.** | 2 | 2 | 2 | 4 | 3 | 1 by 4 | 24.2 |
 
 ## Details
 
@@ -32,7 +32,7 @@ Exposure: a program that takes a token, a password, a connection string or perso
 
 Fix: list the process detectors one by one, without `WithProcessCommandArgs`. Test that the resource `hostAndProcess()` builds holds no `process.command_args`, and say in the README's Configuration section which process attributes `Init` sends.
 
-A caller that reads `process.command_args` in a dashboard loses it. Read strictly, semver asks for a minor before 1.0.0 for that; it is filed into 0.2.1 as the next release, as a security fix, and the human picks the release.
+A caller that reads `process.command_args` in a dashboard loses it. Strict semver asks for a minor before 1.0.0 for that, but the human kept it in 0.2.1 on 2026-12-17, as a security fix; the changelog entry names the removed attribute.
 
 Touches:
 

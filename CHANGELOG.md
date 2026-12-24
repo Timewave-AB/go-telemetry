@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Indirect dependencies are updated, so a program that uses this package now builds with at least `golang.org/x/net` v0.65.0, `golang.org/x/sys` v0.51.0, `golang.org/x/text` v0.45.0, `github.com/grpc-ecosystem/grpc-gateway/v2` v2.35.0, `github.com/cenkalti/backoff/v7` v7.1.0, `go.opentelemetry.io/proto/slim/otlp` v1.12.0 and newer `google.golang.org/genproto` modules. Callers don't need to change any code.
+- Raised the minimum versions of several dependencies, among them `go.opentelemetry.io/proto/otlp` v1.12.0 and `google.golang.org/grpc` v1.86.0; `go.mod` lists them all. Callers don't need to change any code.
 
 ## 0.2.0
 

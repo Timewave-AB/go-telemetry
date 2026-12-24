@@ -1,6 +1,9 @@
 # Working rules for go-telemetry
 
-- Work isn't tracked in Jira: the package isn't used in any project yet. The plan is `todo.md`, a chunk's branch is `item-<ID>`, and commit and pull request titles carry no ticket ID.
+- A Timewave service depends on this package, and public programs may too, so a breaking change reaches callers. `README.md` → "Audience" says which releases may hold one.
+- Where the work comes from decides the branch name and the titles of commits and pull requests:
+  - An item in the plan, `todo.md`: the branch is `item-<ID>`, and titles don't open with an ID.
+  - A ticket in Timewave's Jira: the branch is the ticket's ID, such as `TW-13164`. The ID opens the pull request title and the title of each commit that makes the change, as in `TW-13164 - <what the change does>`. A title whose format a review tool reads, such as `Answer <pass> round <n>: …`, stays without the ID. The ticket needs no item in `todo.md`.
 - Run Go only in the Docker test image, as `./run-tests.sh` does.
 - Mutation-test a branch's changed Go lines with Gremlins and its changed Python lines with mutmut, both of which the test image holds. `--prefix` runs each tool in that image and mounts the repository's `.git` folder, which a worktree keeps outside its own folder:
 

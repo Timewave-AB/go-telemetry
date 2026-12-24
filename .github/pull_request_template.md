@@ -1,3 +1,3 @@
-<!-- Title: one line saying what the change does, with no ticket ID. -->
+<!-- Title: one line saying what the change does. -->
 
 <!-- Summarise the change. -->

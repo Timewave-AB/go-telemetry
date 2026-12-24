@@ -305,3 +305,15 @@ Read most (opens and searches):
 - `otlp_blocking_test.go` 1
 - `readme_test.go` 1
 - `run-tests.sh` 1
+
+## Reading cost, chunk 4687ba3708d5, finished 2026-12-08T13:55:23Z
+
+116453 new input tokens before the first commit.
+
+Read most (opens and searches):
+
+- `CHANGELOG.md` 3
+- `.github/workflows/release.yml` 2
+- `todo.md` 2
+- `README.md` 1
+- `release-tooling/next_tag.py` 1

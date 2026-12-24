@@ -8,7 +8,7 @@ RUN apk --no-cache add gcc git musl-dev py3-pip python3 \
 
 # Gremlins mutation-tests changed lines, and staticcheck lints. Bump both
 # versions here by hand: Renovate doesn't read a go install line.
-RUN go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0 \
+RUN go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.1 \
     && go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 \
     && go clean -cache -modcache
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Indirect dependencies are updated, so a program that uses this package now builds with at least `golang.org/x/net` v0.65.0, `golang.org/x/sys` v0.51.0, `golang.org/x/text` v0.45.0, `github.com/grpc-ecosystem/grpc-gateway/v2` v2.35.0, `github.com/cenkalti/backoff/v7` v7.1.0, `go.opentelemetry.io/proto/slim/otlp` v1.12.0 and newer `google.golang.org/genproto` modules. Callers don't need to change any code.
+
 ## 0.2.0
 
 - **Breaking:** `Init` returns an error wrapping `ctx.Err()` when `ctx` is cancelled or past its deadline when it is called. One that ends while `Init` runs can fail it too. Before, only the OTLP/HTTP trace exporter made it fail for such a `ctx`. Call `Init` with a `ctx` that is still live: `context.Background()` is the usual choice.
